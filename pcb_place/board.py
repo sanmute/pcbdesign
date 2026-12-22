@@ -40,6 +40,7 @@ class Part:
     fixed_reason: str
     pad_local: np.ndarray  # (k, 2) pad centres in the footprint frame
     pad_net: list[int]  # net index for each row of pad_local
+    pad_pin: list[str]  # pad number for each row of pad_local
     court_local: tuple[float, float, float, float]  # xmin, ymin, xmax, ymax in footprint frame
     court_source: str  # "courtyard" or "pads"
 
@@ -358,7 +359,7 @@ def _build(path, outline, rectangular, route, fps, pos, pads, config, warnings) 
         parts.append(Part(
             ref=ref, footprint=info.footprint, x=x, y=y, rot=rot, side=side,
             fixed=bool(fixed_reason), fixed_reason=fixed_reason,
-            pad_local=pad_local, pad_net=[net_index[p.net] for p in prs],
+            pad_local=pad_local, pad_net=[net_index[p.net] for p in prs], pad_pin=[p.pin for p in prs],
             court_local=court, court_source=src,
         ))
 
