@@ -1,0 +1,127 @@
+{
+  "rules_version": "0.1.0",
+  "description": "Hand-written rules that turn the Ghidra raw evidence into named flags. Each flag fires at most once per firmware and then adds its weight to its block. Block names match purpose_rules.json where one fits; block null means the flag is reported but points at no single block. Untested on real firmware: treat results as a hypothesis.",
+  "flags": [
+    {
+      "flag": "uses_usb",
+      "kind": "peripheral",
+      "groups": ["USB"],
+      "min_references": 1,
+      "weight": 2.0,
+      "block": "usb_interface",
+      "note": "Firmware drives the on-chip USB device peripheral."
+    },
+    {
+      "flag": "uses_i2c",
+      "kind": "peripheral",
+      "groups": ["I2C"],
+      "min_references": 1,
+      "weight": 1.0,
+      "block": "sensor_module",
+      "note": "I2C mostly carries sensors, but also displays and EEPROMs."
+    },
+    {
+      "flag": "uses_adc",
+      "kind": "peripheral",
+      "groups": ["ADC"],
+      "min_references": 1,
+      "weight": 0.5,
+      "block": "sensor_module",
+      "note": "The ADC reads analog sensors, but also battery voltage and potentiometers: weak evidence."
+    },
+    {
+      "flag": "uses_pwm_timers",
+      "kind": "peripheral",
+      "groups": ["TIM"],
+      "peripherals": ["TIM1", "TIM2", "TIM3", "TIM4", "TIM5", "TIM8"],
+      "register_offsets": [24, 28, 32],
+      "min_references": 1,
+      "weight": 1.5,
+      "block": "motor_drive",
+      "note": "Counts only accesses to CCMR1, CCMR2 and CCER (offsets 0x18, 0x1C, 0x20), which set up PWM or capture. PWM drives motors, but also LEDs, buzzers and servos."
+    },
+    {
+      "flag": "uses_usart",
+      "kind": "peripheral",
+      "groups": ["USART"],
+      "min_references": 1,
+      "weight": 1.0,
+      "block": null,
+      "note": "A UART may be a debug console, a GNSS receiver or a radio module, so it points at no single block."
+    },
+    {
+      "flag": "uses_spi",
+      "kind": "peripheral",
+      "groups": ["SPI"],
+      "min_references": 1,
+      "weight": 1.0,
+      "block": null,
+      "note": "SPI carries displays, radios, flash and sensors alike."
+    },
+    {
+      "flag": "uses_gpio",
+      "kind": "peripheral",
+      "groups": ["GPIO"],
+      "min_references": 1,
+      "weight": 0.5,
+      "block": "mcu_control",
+      "note": "Nearly every firmware configures GPIO: weak evidence."
+    },
+    {
+      "flag": "names_sensor",
+      "kind": "string",
+      "patterns": ["BME28\\d", "BMP[23]80", "BME680", "MPU-?6050", "MPU-?9250", "LSM6", "BNO0?8\\d", "ICM-?20\\d", "SHT[34]\\d", "DHT(11|22)", "HDC10\\d\\d", "INA2[12]9", "ADS1[01]15", "VL53L\\d"],
+      "weight": 3.0,
+      "block": "sensor_module",
+      "note": "A string names a known sensor part."
+    },
+    {
+      "flag": "names_display",
+      "kind": "string",
+      "patterns": ["SSD13\\d\\d", "SH110[67]", "ST77[3-8]\\d", "ILI9[34]\\d\\d", "HD44780", "\\bOLED\\b", "\\bLCD\\b"],
+      "weight": 2.0,
+      "block": "display",
+      "note": "A string names a display controller. purpose_rules.json has no display block, so this one is firmware only."
+    },
+    {
+      "flag": "names_motor_driver",
+      "kind": "string",
+      "patterns": ["DRV88\\d\\d", "TMC2\\d{3}", "A4988", "L298", "TB6612", "\\bmotor\\b", "stepper"],
+      "weight": 3.0,
+      "block": "motor_drive",
+      "note": "A string names a motor driver or motors."
+    },
+    {
+      "flag": "names_wireless",
+      "kind": "string",
+      "patterns": ["ESP8266", "ESP32", "nRF24", "SX12[67]\\d", "\\bLoRa", "AT\\+CW", "\\bBLE\\b", "Bluetooth"],
+      "weight": 3.0,
+      "block": "wireless_comm",
+      "note": "A string names a radio module or carries its AT commands."
+    },
+    {
+      "flag": "names_gnss",
+      "kind": "string",
+      "patterns": ["\\$G[PNL](GGA|RMC|GSV)", "\\bNMEA\\b", "\\bGNSS\\b", "\\bGPS\\b", "u-?blox"],
+      "weight": 3.0,
+      "block": "gnss",
+      "note": "A string names a GNSS receiver or an NMEA sentence."
+    },
+    {
+      "flag": "names_usb",
+      "kind": "string",
+      "patterns": ["\\bUSB\\b", "\\bCDC\\b", "Virtual COM"],
+      "weight": 1.0,
+      "block": "usb_interface",
+      "note": "A string mentions USB, such as a descriptor or a CDC console banner."
+    },
+    {
+      "flag": "names_battery",
+      "kind": "string",
+      "patterns": ["battery", "\\bcharg(e|er|ing)\\b", "\\bLiPo\\b", "Li-ion", "TP4056"],
+      "weight": 2.0,
+      "block": "battery_charging",
+      "note": "A string mentions a battery or charging."
+    }
+  ]
+}
