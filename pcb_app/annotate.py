@@ -1,15 +1,16 @@
 """Draw detections onto a copy of the photo with Pillow."""
 from __future__ import annotations
 
+import colorsys
 import hashlib
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 # Unified classes from class_mapping.json get hand-picked colours (none green,
-# so boxes stay visible on green solder mask); any other
-# class name gets one from FALLBACK by a stable hash, so a class keeps its
-# colour across images and runs.
+# so boxes stay visible on green solder mask). Any other class name gets a
+# hue from a stable hash of the name, so it keeps its colour across images and
+# runs; greens are skipped for the same reason.
 CLASS_COLOURS = {
     "capacitor": (37, 99, 235),
     "resistor": (220, 38, 38),
@@ -19,8 +20,7 @@ CLASS_COLOURS = {
     "mosfet": (8, 145, 178),
     "bga": (229, 231, 235),
 }
-FALLBACK = [(219, 39, 119), (79, 70, 229), (244, 114, 182), (13, 148, 136),
-            (190, 18, 60), (124, 58, 237), (2, 132, 199), (161, 98, 7)]
+GREEN_HUES = (75, 165)  # degrees left out of the fallback hue range
 
 
 def class_colour(name: str) -> tuple[int, int, int]:
@@ -28,7 +28,12 @@ def class_colour(name: str) -> tuple[int, int, int]:
     if key in CLASS_COLOURS:
         return CLASS_COLOURS[key]
     digest = hashlib.sha256(key.encode("utf-8")).digest()
-    return FALLBACK[digest[0] % len(FALLBACK)]
+    lo, hi = GREEN_HUES
+    hue = int.from_bytes(digest[:2], "big") % (360 - (hi - lo))
+    if hue >= lo:
+        hue += hi - lo
+    r, g, b = colorsys.hsv_to_rgb(hue / 360, 0.8, 0.92)
+    return round(r * 255), round(g * 255), round(b * 255)
 
 
 def _text_colour(fill: tuple[int, int, int]) -> tuple[int, int, int]:
