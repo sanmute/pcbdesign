@@ -38,5 +38,12 @@
   "purpose": {
     "rules_file": "purpose_rules.json",
     "unknown_threshold": 2.0
+  },
+  "firmware": {
+    "chip_profiles": "firmware/chip_profiles.json",
+    "evidence_rules": "firmware/evidence_rules.json",
+    "min_string_length": 6,
+    "ghidra_timeout_s": 600,
+    "pyghidra_python": null
   }
 }

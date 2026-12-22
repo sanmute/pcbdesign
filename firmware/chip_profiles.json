@@ -1,0 +1,66 @@
+{
+  "profiles_version": "0.1.0",
+  "description": "Chip profiles for the firmware evidence stage. Addresses are hex strings. Required per profile: processor, load_base, peripherals with the groups GPIO, USART, I2C, SPI, TIM, USB and ADC.",
+  "profiles": {
+    "stm32f103": {
+      "description": "STM32F103 (low to XL density), ARM Cortex-M3. Addresses from ST RM0008, section 3.3 memory map.",
+      "processor": "ARM:LE:32:Cortex",
+      "load_base": "0x08000000",
+      "flash_size": "0x100000",
+      "sram": {"base": "0x20000000", "size": "0x18000"},
+      "vector_table_words": 76,
+      "peripheral_size": "0x400",
+      "peripherals": {
+        "GPIO": {
+          "GPIOA": "0x40010800",
+          "GPIOB": "0x40010C00",
+          "GPIOC": "0x40011000",
+          "GPIOD": "0x40011400",
+          "GPIOE": "0x40011800",
+          "GPIOF": "0x40011C00",
+          "GPIOG": "0x40012000"
+        },
+        "USART": {
+          "USART1": "0x40013800",
+          "USART2": "0x40004400",
+          "USART3": "0x40004800",
+          "UART4": "0x40004C00",
+          "UART5": "0x40005000"
+        },
+        "I2C": {
+          "I2C1": "0x40005400",
+          "I2C2": "0x40005800"
+        },
+        "SPI": {
+          "SPI1": "0x40013000",
+          "SPI2": "0x40003800",
+          "SPI3": "0x40003C00"
+        },
+        "TIM": {
+          "TIM1": "0x40012C00",
+          "TIM2": "0x40000000",
+          "TIM3": "0x40000400",
+          "TIM4": "0x40000800",
+          "TIM5": "0x40000C00",
+          "TIM6": "0x40001000",
+          "TIM7": "0x40001400",
+          "TIM8": "0x40013400"
+        },
+        "USB": {
+          "USB": "0x40005C00",
+          "USB_CAN_SRAM": "0x40006000"
+        },
+        "ADC": {
+          "ADC1": "0x40012400",
+          "ADC2": "0x40012800",
+          "ADC3": "0x40013C00"
+        }
+      },
+      "readout_protection": {
+        "option_bytes_address": "0x1FFFF800",
+        "rdp_unprotected_value": "0xA5",
+        "note": "RDP byte of the option bytes. Any value other than 0xA5 enables readout protection. Only checked when the file (ELF or HEX) contains the option bytes."
+      }
+    }
+  }
+}
