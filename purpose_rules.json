@@ -1,0 +1,48 @@
+{
+  "rules_version": "0.2.0",
+  "description": "Hand-written rules ported from the board_purpose.py v0.1 prototype. Untested on real boards: treat results as a ranked hypothesis.",
+  "match_fields": ["value", "footprint"],
+  "blocks": [
+    {
+      "block": "power_supply",
+      "weight": 2.0,
+      "patterns": ["LM2596", "MP1584", "MP2307", "TPS5", "TPS6", "buck", "LDO", "AMS1117", "LM7805", "\\b78\\d\\d\\b", "MCP1700"]
+    },
+    {
+      "block": "battery_charging",
+      "weight": 3.0,
+      "patterns": ["TP4056", "MCP73", "BQ2[45]\\d", "LTC405", "\\bBMS\\b", "LiPo", "18650", "battery"]
+    },
+    {
+      "block": "mcu_control",
+      "weight": 1.0,
+      "note": "1.0 rather than 2.0: generic parts such as crystals are weaker evidence.",
+      "patterns": ["STM32", "ATMEGA", "ATTINY", "ESP32", "RP2040", "PIC\\d", "nRF5", "ATSAM", "SAMD", "CH32", "\\bXTAL\\b", "crystal", "\\b\\d+(\\.\\d+)?\\s?MHZ\\b"]
+    },
+    {
+      "block": "motor_drive",
+      "weight": 3.0,
+      "patterns": ["DRV88", "L298", "L293", "TB6612", "A4988", "DRV8825", "TMC2209", "BTS7960", "motor"]
+    },
+    {
+      "block": "wireless_comm",
+      "weight": 3.0,
+      "patterns": ["ESP32", "ESP8266", "nRF24", "NRF52", "HC-0[56]", "RN4871", "SX127", "RFM9", "LoRa", "CC25\\d\\d", "SIM7600", "SIM800", "antenna"]
+    },
+    {
+      "block": "gnss",
+      "weight": 3.0,
+      "patterns": ["NEO-?6", "NEO-?M8", "ZED-F9", "L76K", "SIM28", "GNSS", "GPS"]
+    },
+    {
+      "block": "sensor_module",
+      "weight": 3.0,
+      "patterns": ["BME28", "BMP280", "BME680", "MPU-?6050", "MPU-?9250", "LSM6", "BNO08", "ICM-?20", "SHT3", "DHT22", "HDC10", "INA219", "ADS1115"]
+    },
+    {
+      "block": "usb_interface",
+      "weight": 2.0,
+      "patterns": ["CH340", "CP2102", "FT232", "USB", "TYPE-?C"]
+    }
+  ]
+}
