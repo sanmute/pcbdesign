@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>PCB component detector</h1>
+<p class="muted">Upload a photo of a board. The trained YOLO model marks the components it recognises.</p>
+
+{% if status and not (status.weights_found and status.ultralytics_installed) %}
+<p class="notice">
+  Detection will not work yet:
+  {% if not status.weights_found %}no model weights at <code>{{ status.weights }}</code>.{% endif %}
+  {% if not status.ultralytics_installed %}The ultralytics package is not installed.{% endif %}
+</p>
+{% endif %}
+
+<form class="upload" action="{{ url_for('detect_page') }}" method="post" enctype="multipart/form-data">
+  <div>
+    <label for="image">Board photo</label>
+    <input id="image" name="image" type="file" accept="image/jpeg,image/png" required>
+    <div class="muted">JPEG or PNG, up to {{ max_size }}.</div>
+  </div>
+  <div>
+    <label for="conf">Minimum confidence: <output id="conf-value" for="conf">{{ "%.2f"|format(conf) }}</output></label>
+    <input id="conf" name="conf" type="range" min="{{ conf_min }}" max="{{ conf_max }}" step="0.05" value="{{ conf }}"
+           oninput="document.getElementById('conf-value').value = Number(this.value).toFixed(2)">
+  </div>
+  <button type="submit">Detect components</button>
+</form>
+
+{% if status %}
+<p class="muted">Model: <code>{{ status.weights }}</code>{% if status.loaded %} (loaded){% endif %}</p>
+{% endif %}
+{% endblock %}

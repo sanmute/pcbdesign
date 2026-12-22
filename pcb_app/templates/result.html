@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Detections: {{ info.filename }}{% endblock %}
+{% block body %}
+<h1>Detections</h1>
+<p class="muted">
+  {{ info.filename }}: {{ info.width }} × {{ info.height }} px, {{ info.size }}.
+  Minimum confidence {{ "%.2f"|format(summary.conf_threshold) }}.
+  <a href="{{ url_for('index') }}">Upload another photo</a>
+</p>
+
+<div class="columns">
+  <div>
+    <img class="result" src="{{ url_for('results', filename=image) }}" alt="Board photo with detected components">
+  </div>
+  <div>
+    <h2>Per class</h2>
+    {% if summary.total %}
+    <table>
+      <thead><tr><th>Class</th><th class="num">Count</th></tr></thead>
+      <tbody>
+        {% for name, n in summary.counts.items() %}
+        <tr><td>{{ name }}</td><td class="num">{{ n }}</td></tr>
+        {% endfor %}
+        <tr><th>Total</th><th class="num">{{ summary.total }}</th></tr>
+      </tbody>
+    </table>
+    {% else %}
+    <p>No components found at this confidence. Try a lower threshold.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if summary.total %}
+<h2>All detections</h2>
+<table>
+  <thead><tr><th class="num">#</th><th>Class</th><th class="num">Confidence</th><th>Box x1, y1, x2, y2 (px)</th></tr></thead>
+  <tbody>
+    {% for d in summary.detections %}
+    <tr>
+      <td class="num">{{ loop.index }}</td>
+      <td>{{ d.name }}</td>
+      <td class="num">{{ "%.2f"|format(d.confidence) }}</td>
+      <td class="num">{{ d.box | map('round') | map('int') | join(', ') }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}
