@@ -6,3 +6,5 @@ out/
 *.kicad_prl
 *-backups/
 fp-info-cache
+weights/
+uploads/
