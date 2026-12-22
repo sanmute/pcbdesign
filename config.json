@@ -1,0 +1,38 @@
+{
+  "seed": 42,
+  "kicad_cli": null,
+  "weights": {
+    "hpwl": 1.0,
+    "overlap": 50.0,
+    "outside": 50.0,
+    "thermal": 10.0
+  },
+  "hot_parts": ["U2", "Q1"],
+  "hot_min_distance_mm": 5.0,
+  "edge_margin_mm": 0.5,
+  "courtyard_spacing_mm": 0.0,
+  "default_courtyard_margin_mm": 0.25,
+  "fixed_parts": [],
+  "ignore_nets": [],
+  "anneal": {
+    "max_iterations": 30000,
+    "stall_iterations": 8000,
+    "t_start": "auto",
+    "t_end": 0.005,
+    "max_translate_mm": 15.0,
+    "min_translate_mm": 0.25,
+    "grid_mm": 0.05,
+    "log_every": 500,
+    "move_probabilities": {
+      "translate": 0.7,
+      "rotate": 0.2,
+      "swap": 0.1
+    }
+  },
+  "routing": {
+    "remove_tracks_on_moved_nets": true
+  },
+  "report": {
+    "moved_threshold_mm": 10.0
+  }
+}
