@@ -1,0 +1,249 @@
+(export
+	(version "E")
+	(design
+		(source "sensor_node.kicad_sch")
+		(tool "Eeschema 10.0.9")
+		(sheet
+			(number "1")
+			(name "/")
+			(tstamps "/")
+			(title_block
+				(title "sensor_node")
+			)
+		)
+	)
+	(components
+		(comp
+			(ref "C1")
+			(value "10uF")
+			(footprint "Capacitor_SMD:C_0603_1608Metric")
+			(fields
+				(field
+					(name "Footprint") "Capacitor_SMD:C_0603_1608Metric")
+			)
+			(libsource
+				(lib "Device")
+				(part "C")
+				(description "Unpolarized capacitor")
+			)
+			(property
+				(name "Sheetname")
+				(value "Root")
+			)
+		)
+		(comp
+			(ref "C2")
+			(value "100nF")
+			(footprint "Capacitor_SMD:C_0603_1608Metric")
+			(fields
+				(field
+					(name "Footprint") "Capacitor_SMD:C_0603_1608Metric")
+			)
+			(libsource
+				(lib "Device")
+				(part "C")
+				(description "Unpolarized capacitor")
+			)
+			(property
+				(name "Sheetname")
+				(value "Root")
+			)
+		)
+		(comp
+			(ref "R1")
+			(value "5.1k")
+			(footprint "Resistor_SMD:R_0603_1608Metric")
+			(fields
+				(field
+					(name "Footprint") "Resistor_SMD:R_0603_1608Metric")
+			)
+			(libsource
+				(lib "Device")
+				(part "R")
+				(description "Resistor")
+			)
+			(property
+				(name "Sheetname")
+				(value "Root")
+			)
+		)
+		(comp
+			(ref "R2")
+			(value "5.1k")
+			(footprint "Resistor_SMD:R_0603_1608Metric")
+			(fields
+				(field
+					(name "Footprint") "Resistor_SMD:R_0603_1608Metric")
+			)
+			(libsource
+				(lib "Device")
+				(part "R")
+				(description "Resistor")
+			)
+			(property
+				(name "Sheetname")
+				(value "Root")
+			)
+		)
+		(comp
+			(ref "J1")
+			(value "USB_C_Receptacle_USB2.0")
+			(footprint "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal")
+			(fields
+				(field
+					(name "Footprint") "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal")
+			)
+			(libsource
+				(lib "Connector")
+				(part "USB_C_Receptacle_USB2.0_16P")
+				(description "USB 2.0-only Type-C receptacle")
+			)
+			(property
+				(name "Sheetname")
+				(value "Root")
+			)
+		)
+		(comp
+			(ref "U1")
+			(value "ESP32-WROOM-32E")
+			(footprint "RF_Module:ESP32-WROOM-32")
+			(fields
+				(field
+					(name "Footprint") "RF_Module:ESP32-WROOM-32")
+			)
+			(libsource
+				(lib "RF_Module")
+				(part "ESP32-WROOM-32E")
+				(description "Wi-Fi and Bluetooth module")
+			)
+			(property
+				(name "Sheetname")
+				(value "Root")
+			)
+		)
+		(comp
+			(ref "U2")
+			(value "BME280")
+			(footprint "Package_LGA:Bosch_LGA-8_2.5x2.5mm_P0.65mm_ClockwisePinNumbering")
+			(fields
+				(field
+					(name "Footprint") "Package_LGA:Bosch_LGA-8_2.5x2.5mm_P0.65mm_ClockwisePinNumbering")
+			)
+			(libsource
+				(lib "Sensor")
+				(part "BME280")
+				(description "Pressure, humidity and temperature sensor")
+			)
+			(property
+				(name "Sheetname")
+				(value "Root")
+			)
+		)
+		(comp
+			(ref "U3")
+			(value "MCP1700-3302E_SOT23")
+			(footprint "Package_TO_SOT_SMD:SOT-23")
+			(fields
+				(field
+					(name "Footprint") "Package_TO_SOT_SMD:SOT-23")
+			)
+			(libsource
+				(lib "Regulator_Linear")
+				(part "MCP1700-3302E_SOT23")
+				(description "250mA LDO")
+			)
+			(property
+				(name "Sheetname")
+				(value "Root")
+			)
+		)
+		(comp
+			(ref "U4")
+			(value "CP2102N-A02-GQFN24")
+			(footprint "Package_DFN_QFN:QFN-24-1EP_4x4mm_P0.5mm_EP2.6x2.6mm")
+			(fields
+				(field
+					(name "Footprint") "Package_DFN_QFN:QFN-24-1EP_4x4mm_P0.5mm_EP2.6x2.6mm")
+			)
+			(libsource
+				(lib "Interface_USB")
+				(part "CP2102N-A02-GQFN24")
+				(description "USB to UART bridge")
+			)
+			(property
+				(name "Sheetname")
+				(value "Root")
+			)
+		)
+	)
+	(nets
+		(net
+			(code "1")
+			(name "+3V3")
+			(node
+				(ref "U1")
+				(pin "2")
+			)
+			(node
+				(ref "U2")
+				(pin "8")
+			)
+			(node
+				(ref "U3")
+				(pin "2")
+			)
+			(node
+				(ref "C2")
+				(pin "1")
+			)
+		)
+		(net
+			(code "2")
+			(name "GND")
+			(node
+				(ref "U1")
+				(pin "1")
+			)
+			(node
+				(ref "U2")
+				(pin "1")
+			)
+			(node
+				(ref "U3")
+				(pin "1")
+			)
+			(node
+				(ref "C1")
+				(pin "2")
+			)
+			(node
+				(ref "C2")
+				(pin "2")
+			)
+		)
+		(net
+			(code "3")
+			(name "SDA")
+			(node
+				(ref "U1")
+				(pin "33")
+			)
+			(node
+				(ref "U2")
+				(pin "3")
+			)
+		)
+		(net
+			(code "4")
+			(name "SCL")
+			(node
+				(ref "U1")
+				(pin "36")
+			)
+			(node
+				(ref "U2")
+				(pin "4")
+			)
+		)
+	)
+)

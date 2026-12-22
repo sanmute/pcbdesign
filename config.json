@@ -34,5 +34,9 @@
   },
   "report": {
     "moved_threshold_mm": 10.0
+  },
+  "purpose": {
+    "rules_file": "purpose_rules.json",
+    "unknown_threshold": 2.0
   }
 }

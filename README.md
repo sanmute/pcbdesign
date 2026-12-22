@@ -79,3 +79,34 @@ build, so the API "second signal" is recorded as skipped in the report.
 - `board.kicad_pcb` is a synthetic development board built with
   `tools/make_synthetic_board.py` (run with KiCad's bundled Python). Replace it
   with a real board to use the tool.
+
+## Stage 3: board purpose classification
+
+```
+python run_purpose.py --netlist sample.net --config config.json
+python run_purpose.py --board board.kicad_pcb --config config.json
+```
+
+Writes `out/purpose.json` (full result, input route, `rules_version`, rule
+file hash) and `out/purpose.md` (summary and evidence table). It does not
+touch the stage 1 outputs.
+
+- **Input.** `--netlist` takes a KiCad `.net` (S-expression or XML) or the
+  `{"components": [...]}` JSON of the old `board_purpose.py` prototype.
+  `--board` tries, in order: `kicad-cli sch export netlist --format
+  kicadsexpr` on the `.kicad_sch` next to the board; the footprint list
+  through pcbnew; the footprint list in the `.kicad_pcb` itself. The route
+  used, and why earlier routes were skipped, goes into the output.
+- **Rules.** `purpose_rules.json` holds the blocks, their weights and regex
+  patterns (case-insensitive, matched against value and footprint), and
+  `rules_version`. `config.json` → `purpose` sets the rule file and the
+  unknown threshold.
+- **Scoring.** A block adds its weight once per component that matches it.
+  Blocks are ranked by score, with ties in rule-file order. If the top score
+  is below the threshold, status is `unknown`.
+- **Samples.** `sample.net` (motor controller) and `samples/` (sensor node,
+  passives only, battery charger as prototype JSON). The netlists are
+  hand-written in KiCad 10's export format.
+
+The rules are hand-written and untested on real boards. The output is a ranked
+hypothesis.

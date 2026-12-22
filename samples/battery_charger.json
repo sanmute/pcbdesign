@@ -1,0 +1,34 @@
+{
+  "components": [
+    {
+      "ref": "U1",
+      "value": "TP4056",
+      "footprint": "Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm"
+    },
+    {
+      "ref": "BT1",
+      "value": "18650 holder",
+      "footprint": "Battery:BatteryHolder_Keystone_1042_1x18650"
+    },
+    {
+      "ref": "U2",
+      "value": "AMS1117-3.3",
+      "footprint": "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+    },
+    {
+      "ref": "J1",
+      "value": "Micro-USB",
+      "footprint": "Connector_USB:USB_Micro-B_Molex-105017-0001"
+    },
+    {
+      "ref": "R1",
+      "value": "1.2k",
+      "footprint": "Resistor_SMD:R_0603_1608Metric"
+    },
+    {
+      "ref": "C1",
+      "value": "10uF",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric"
+    }
+  ]
+}
