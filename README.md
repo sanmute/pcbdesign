@@ -111,6 +111,118 @@ touch the stage 1 outputs.
 The rules are hand-written and untested on real boards. The output is a ranked
 hypothesis.
 
+## Firmware evidence (Ghidra)
+
+Analyses a firmware image with Ghidra and reports which peripherals it drives
+and which part names its strings mention. Results go in a separate
+`firmware_evidence` section, next to the component ranking. They are not
+added to the component scores. Only use firmware dumped from your own boards,
+or from open-source projects you have the right to analyse.
+
+### Setup
+
+Ghidra 12.2 needs JDK 25 or newer. It runs Python scripts only through
+PyGhidra, which needs its own Python environment. Ghidra's launcher creates
+that environment in its user settings folder, and the commands below create
+it from the wheels bundled with Ghidra, offline:
+
+```
+brew install openjdk
+curl -LO https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+shasum -a 256 ghidra_12.2_PUBLIC_20261016.zip
+unzip -q ghidra_12.2_PUBLIC_20261016.zip -d ~/Applications
+python3 -m venv ~/Library/ghidra/ghidra_12.2_PUBLIC/venv
+~/Library/ghidra/ghidra_12.2_PUBLIC/venv/bin/python3 -m pip install --no-index -f ~/Applications/ghidra_12.2_PUBLIC/Ghidra/Features/PyGhidra/pypkg/dist pyghidra
+export GHIDRA_INSTALL_DIR=~/Applications/ghidra_12.2_PUBLIC
+```
+
+The checksum should be
+`2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67`. If Ghidra
+cannot find Java, set `JAVA_HOME=/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home`
+once. Ghidra remembers it. To use a different PyGhidra Python, set
+`firmware.pyghidra_python` in `config.json`.
+
+The project adds no new Python dependency. Ghidra, a JDK and PyGhidra are
+external tools. clang is only needed to rebuild `sample.bin`.
+
+### Run
+
+```
+python run_purpose.py --netlist sample.net --config config.json
+python run_firmware_evidence.py --firmware sample.bin --profile stm32f103 --config config.json --out out/
+```
+
+The first command is optional. It writes `out/purpose.json`, which the second
+command reads for its comparison table. The second command writes:
+
+- `out/firmware_evidence.json`: the chip profile, the Ghidra version and
+  analyzeHeadless arguments, a load address check, each fired flag with its
+  weight and evidence (addresses with strings or peripheral names), the flags
+  that did not fire, and the `firmware_evidence` section.
+- `out/firmware_evidence.md`: a short summary of the top flags and the
+  strongest evidence for each.
+- `out/firmware_raw.json`: the JSON exported by the Ghidra script.
+- `out/firmware_ghidra.log`: Ghidra's console output.
+
+`--purpose PATH` compares against another component ranking. `--raw PATH`
+reuses a `firmware_raw.json` for the same image instead of running Ghidra.
+
+### How it works
+
+- **Input.** The tool takes a raw `.bin`, an ELF file (its loadable segments)
+  or an Intel HEX file, and flattens it to one image at the profile's load
+  base. A file is rejected before Ghidra is looked for if:
+  - it is empty;
+  - it contains only 0xFF (erased flash);
+  - it contains only 0x00 (an empty dump, or what a read-protected chip
+    returns);
+  - its option bytes enable readout protection (STM32F1: RDP byte other than
+    0xA5).
+
+  Nothing tries to get around readout protection.
+- **Chip profile.** `firmware/chip_profiles.json` holds one profile,
+  `stm32f103`: Ghidra processor `ARM:LE:32:Cortex`, flash at `0x08000000`,
+  SRAM, and the 1 kB register blocks of GPIO, USART, I2C, SPI, TIM, USB and
+  ADC from ST RM0008.
+- **Ghidra.** `pcb_place/ghidra.py` starts `AnalyzeHeadless` the way
+  `support/pyghidraRun -H` does. It imports the image with `-loader
+  BinaryLoader -loader-baseAddr 0x08000000 -processor ARM:LE:32:Cortex` into a
+  temporary project, which is deleted afterwards (also `-deleteProject`).
+  - `firmware/ghidra_scripts/prepare_firmware.py` runs before analysis. It
+    maps each peripheral as a volatile memory block, so references to
+    registers are kept. It also marks the vector table handlers, so a raw
+    binary has code to start from.
+  - `firmware/ghidra_scripts/export_evidence.py` runs after analysis. It
+    exports:
+    - printable strings of at least 6 characters, with their addresses and
+      referrers;
+    - every reference into each peripheral, grouped and counted;
+    - the first 8 vector table words.
+- **Flags.** `firmware/evidence_rules.json` holds the flags, their weights and
+  blocks. A flag fires at most once.
+  - Peripheral flags count distinct referencing instructions.
+    `uses_pwm_timers` only counts PWM setup registers on timers that can
+    produce PWM.
+  - String flags match part names such as BME280 or SSD1306.
+  - UART and SPI point at no block, because each serves too many purposes.
+- **Sample.** `sample.bin` is a synthetic image, not a dump. It is built from
+  `firmware/sample_src/sample_node.S` by `tools/make_sample_firmware.py`. It
+  drives USART1, I2C1 (BME280 and SSD1306), TIM3 PWM and ADC1, and uses no
+  SPI or USB. `sample.net` describes a different synthetic board, so the
+  comparison table in the sample output compares two unrelated designs.
+
+### Limitations
+
+- Only one chip profile (STM32F103).
+- Peripheral matching is heuristic. It sees addresses Ghidra resolves to a
+  peripheral block. It misses addresses computed at run time, such as a base
+  plus a variable offset. A constant that happens to equal a peripheral
+  address is counted by mistake.
+- Ghidra's automatic analysis can miss or misread code. Check the evidence
+  addresses in Ghidra before trusting a flag.
+- Firmware evidence is not combined with the component score. That needs
+  approval first.
+
 ## PCB component detector web app (pcb_app)
 
 A local Flask page for the YOLO component detector trained in
