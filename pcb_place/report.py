@@ -89,6 +89,7 @@ def markdown(r: dict) -> str:
         "|---|---:|---:|",
         f"| HPWL (mm) | {hb:.3f} | {ha:.3f} ({pct:.1f}% lower) |",
         f"| DRC errors | {r['drc_errors_before']} | {r['drc_errors_after']} |",
+        f"| DRC warnings | {r['drc']['before']['warning_count']} | {r['drc']['after']['warning_count']} |",
         f"| DRC unconnected items | {r['drc']['before']['unconnected_count']} | {r['drc']['after']['unconnected_count']} |",
         f"| Objective | {r['objective_before']['total']:.3f} | {r['objective_after']['total']:.3f} |",
         "",
