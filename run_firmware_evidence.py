@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     except GhidraError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    ghidra["raw_json"] = _display_path(args.out / "firmware_raw.json")
+    ghidra["raw_json"] = "firmware_raw.json (next to this report)"
 
     vector_check = check_vector_table(raw, profile)
     evaluation = evaluate(raw, rules)

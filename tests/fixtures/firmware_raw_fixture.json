@@ -1,0 +1,52 @@
+{
+  "format": "pcb-place firmware_raw",
+  "format_version": 1,
+  "ghidra_version": "12.2",
+  "min_string_length": 6,
+  "program": {
+    "compiler_spec": "default",
+    "function_count": 12,
+    "image_base": "0x08000000",
+    "image_sha256": "replaced-by-tests-that-need-a-matching-image",
+    "image_size_bytes": 512,
+    "instruction_count": 140,
+    "language_id": "ARM:LE:32:Cortex",
+    "name": "fixture.bin"
+  },
+  "strings": [
+    {"address": "0x08000100", "text": "BME280 ready", "null_terminated": true, "reference_count": 2, "referenced_from": ["0x08000040", "0x08000060"]},
+    {"address": "0x08000110", "text": "SSD1306 init", "null_terminated": true, "reference_count": 1, "referenced_from": ["0x08000070"]},
+    {"address": "0x08000120", "text": "Virtual COM Port", "null_terminated": true, "reference_count": 0, "referenced_from": []},
+    {"address": "0x08000134", "text": "hello world", "null_terminated": true, "reference_count": 1, "referenced_from": ["0x08000080"]}
+  ],
+  "peripherals": {
+    "TIM2": {"group": "TIM", "base": "0x40000000", "reference_count": 2, "referencing_sites": 2, "references": [
+      {"from": "0x08000090", "to": "0x40000000", "register_offset": 0, "ref_type": "WRITE", "from_kind": "instruction", "function": "timer_tick_init"},
+      {"from": "0x08000094", "to": "0x4000002C", "register_offset": 44, "ref_type": "WRITE", "from_kind": "instruction", "function": "timer_tick_init"}
+    ]},
+    "TIM6": {"group": "TIM", "base": "0x40001000", "reference_count": 1, "referencing_sites": 1, "references": [
+      {"from": "0x080000A0", "to": "0x40001018", "register_offset": 24, "ref_type": "WRITE", "from_kind": "instruction", "function": "basic_timer_init"}
+    ]},
+    "USART2": {"group": "USART", "base": "0x40004400", "reference_count": 3, "referencing_sites": 3, "references": [
+      {"from": "0x080000B0", "to": "0x40004408", "register_offset": 8, "ref_type": "WRITE", "from_kind": "instruction", "function": "uart_init"},
+      {"from": "0x080000B4", "to": "0x4000440C", "register_offset": 12, "ref_type": "WRITE", "from_kind": "instruction", "function": "uart_init"},
+      {"from": "0x080000C0", "to": "0x40004404", "register_offset": 4, "ref_type": "WRITE", "from_kind": "instruction", "function": "uart_putc"}
+    ]},
+    "I2C1": {"group": "I2C", "base": "0x40005400", "reference_count": 4, "referencing_sites": 3, "references": [
+      {"from": "0x080000D0", "to": "0x40005400", "register_offset": 0, "ref_type": "DATA", "from_kind": "instruction", "function": "i2c_init"},
+      {"from": "0x080000D0", "to": "0x40005400", "register_offset": 0, "ref_type": "WRITE", "from_kind": "instruction", "function": "i2c_init"},
+      {"from": "0x080000D4", "to": "0x4000541C", "register_offset": 28, "ref_type": "WRITE", "from_kind": "instruction", "function": "i2c_init"},
+      {"from": "0x080000E0", "to": "0x40005410", "register_offset": 16, "ref_type": "READ", "from_kind": "instruction", "function": "i2c_read"}
+    ]},
+    "USB": {"group": "USB", "base": "0x40005C00", "reference_count": 1, "referencing_sites": 1, "references": [
+      {"from": "0x080000F0", "to": "0x40005C40", "register_offset": 64, "ref_type": "WRITE", "from_kind": "instruction", "function": "usb_init"}
+    ]},
+    "GPIOA": {"group": "GPIO", "base": "0x40010800", "reference_count": 2, "referencing_sites": 2, "references": [
+      {"from": "0x08000050", "to": "0x40010800", "register_offset": 0, "ref_type": "WRITE", "from_kind": "instruction", "function": "gpio_init"},
+      {"from": "0x08000054", "to": "0x40010804", "register_offset": 4, "ref_type": "WRITE", "from_kind": "instruction", "function": "gpio_init"}
+    ]},
+    "SPI1": {"group": "SPI", "base": "0x40013000", "reference_count": 0, "referencing_sites": 0, "references": []},
+    "ADC1": {"group": "ADC", "base": "0x40012400", "reference_count": 0, "referencing_sites": 0, "references": []}
+  },
+  "vector_table": ["0x20005000", "0x08000041", "0x08000045", "0x08000045", "0x08000045", "0x08000045", "0x08000045", "0x00000000"]
+}
