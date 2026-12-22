@@ -13,6 +13,7 @@ from flask import Flask, jsonify, render_template, request, send_from_directory
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
+from .annotate import draw_detections
 from .summary import DEFAULT_CONF, summarize
 
 MAX_UPLOAD_BYTES = 20_000_000  # 20 MB (metric)
@@ -130,7 +131,8 @@ def create_app(detector=None) -> Flask:
         if error:
             return error
         path, info, summary = done
-        return render_template("result.html", image=path.name, info=info, summary=summary)
+        annotated = draw_detections(path, summary["detections"], path.with_name(path.stem + "_annotated.jpg"))
+        return render_template("result.html", image=annotated.name, info=info, summary=summary)
 
     @app.post("/api/detect")
     def detect_api():
