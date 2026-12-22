@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from pcb_place import kicad
+from pcb_place import kicad, report
 from pcb_place.anneal import anneal
 from pcb_place.board import BoardError, load_board
 from pcb_place.kicad import KicadCliError
@@ -59,6 +59,10 @@ def main(argv: list[str] | None = None) -> int:
     log(f"reload check: {check.reload_check}")
     log(f"API DRC: {check.api_drc}")
     log(f"candidate {'ACCEPTED' if check.accepted else 'REJECTED'}: {check.reason}")
+
+    rep = report.build(board, config, result, written, check)
+    jpath, mpath = report.write(out_dir, rep)
+    log(f"wrote {jpath} and {mpath}")
     log_file.close()
     return 0
 
