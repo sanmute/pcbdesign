@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from pcb_place.anneal import anneal
 from pcb_place.board import BoardError, load_board
 from pcb_place.kicad import KicadCliError
 
@@ -29,6 +30,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{len(board.parts)} parts, {len(board.nets)} nets")
     for w in board.warnings:
         print(f"warning: {w}")
+
+    result = anneal(board, config)
+    print(f"HPWL {result.initial_terms.hpwl:.3f} -> {result.best_terms.hpwl:.3f} mm")
     return 0
 
 

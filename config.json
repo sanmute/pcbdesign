@@ -18,7 +18,7 @@
     "max_iterations": 30000,
     "stall_iterations": 8000,
     "t_start": "auto",
-    "t_end": 0.005,
+    "t_end_fraction": 0.001,
     "max_translate_mm": 15.0,
     "min_translate_mm": 0.25,
     "grid_mm": 0.05,
