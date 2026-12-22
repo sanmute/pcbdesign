@@ -110,3 +110,79 @@ touch the stage 1 outputs.
 
 The rules are hand-written and untested on real boards. The output is a ranked
 hypothesis.
+
+## PCB component detector web app (pcb_app)
+
+A local Flask page for the YOLO component detector trained in
+`train_pcb_yolo.ipynb`. Upload a board photo and get back the photo with
+boxes drawn on it, a table of detections and counts per class. It runs on
+localhost only.
+
+### Install and run
+
+From the project folder:
+
+```
+python3 -m venv .venv
+source .venv/bin/activate
+pip install flask pillow ultralytics pyyaml
+mkdir -p weights
+```
+
+Copy the trained model to `weights/best.pt`. The notebook's last cell saves
+it to `MyDrive/pcb_yolo/runs/pcb_v1/best.pt` in Google Drive. Then start the
+app:
+
+```
+flask --app pcb_app.app run --debug
+```
+
+Open http://127.0.0.1:5000. To use weights stored somewhere else, set
+`PCB_WEIGHTS`:
+
+```
+PCB_WEIGHTS=/path/to/best.pt flask --app pcb_app.app run --debug
+```
+
+The JSON endpoint takes the same form fields as the upload page:
+
+```
+curl -F image=@board.jpg -F conf=0.25 http://127.0.0.1:5000/api/detect
+```
+
+### Dependencies
+
+| Package | Why it is needed |
+|---|---|
+| Flask | Web server, routes, HTML templates and the test client used by pytest. |
+| Pillow | Checks that an upload really is a JPEG or PNG, turns phone photos upright, and draws the boxes and labels. |
+| ultralytics | Loads `best.pt` and runs YOLO inference. It installs PyTorch, which takes several hundred MB. The app needs it only to detect: the tests run without it. |
+| PyYAML | Not used by the app. `merge_yolo.py` reads dataset `data.yaml` files with it, and ultralytics also depends on it. |
+
+### Behaviour
+
+- **Weights.** Loaded from `$PCB_WEIGHTS` (default `weights/best.pt`) on the
+  first detection, not at startup, so the app starts without a model. If the
+  weights or ultralytics are missing, the form shows a notice and detection
+  returns a 503 naming what is missing.
+- **Uploads.** JPEG or PNG only, checked by content rather than file name, at
+  most 20 MB. Anything else gets a 400 explaining why. Files are saved in
+  `uploads/` under random names, together with the annotated copy that
+  `/results/<filename>` serves. Nothing deletes old uploads; clear the folder
+  by hand.
+- **Colours.** Each class has a fixed colour, so a resistor looks the same in
+  every image.
+- **No purpose classification.** `board_purpose.py` is not used. Its rules
+  match part numbers such as STM32 or TP4056, which the detector never
+  outputs: it only knows classes like `ic` or `capacitor`.
+
+### Limitations
+
+- Results are only as good as the model. The validation score in the notebook
+  comes from public datasets and overstates accuracy on your own photos.
+- The model sees each photo at 640 px on its longest side, the size it was
+  trained at. Small parts such as 0402 passives in a full-board photo shrink
+  to a few pixels and are often missed. Photograph part of the board, or
+  move the camera closer.
+- Detection runs on the CPU unless PyTorch finds a GPU, so the first request
+  (model load) and large photos take a few seconds.
