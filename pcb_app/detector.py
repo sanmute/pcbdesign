@@ -11,7 +11,7 @@ import os
 import threading
 from pathlib import Path
 
-DEFAULT_WEIGHTS = "weights/best.pt"
+DEFAULT_WEIGHTS = "weights/best3.pt"
 
 
 class DetectorError(RuntimeError):

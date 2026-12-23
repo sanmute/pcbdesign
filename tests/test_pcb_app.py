@@ -259,7 +259,7 @@ def _run_isolated(tmp_path, script, weights):
 
 
 def test_missing_weights_raise_clear_error_without_importing_ultralytics(tmp_path):
-    missing = tmp_path / "weights" / "best.pt"
+    missing = tmp_path / "weights" / "best3.pt"
     out = _run_isolated(tmp_path, '''
         import json, sys
         import pcb_app.app
@@ -282,7 +282,7 @@ def test_missing_weights_raise_clear_error_without_importing_ultralytics(tmp_pat
 
 
 def test_adapter_loads_once_and_uses_model_class_names(tmp_path):
-    weights = tmp_path / "best.pt"
+    weights = tmp_path / "best3.pt"
     weights.write_bytes(b"fake")
     out = _run_isolated(tmp_path, '''
         import json, sys

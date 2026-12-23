@@ -1,0 +1,14 @@
+{
+  "pcb_components": {
+    "BGA": "bga",
+    "Capacitor": "capacitor",
+    "Diode": "diode",
+    "IC": "ic",
+    "Mosfet": "mosfet",
+    "Transistor": "transistor"
+  },
+  "pcb_components_2": {
+    "Capacitor": "capacitor",
+    "Resistor": "resistor"
+  }
+}
