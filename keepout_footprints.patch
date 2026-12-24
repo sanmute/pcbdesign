@@ -1,0 +1,119 @@
+diff --git a/pcb_place/board.py b/pcb_place/board.py
+index a42a84b..75f1de5 100644
+--- a/pcb_place/board.py
++++ b/pcb_place/board.py
+@@ -54,6 +54,7 @@ class Board:
+     outline_rectangular: bool
+     load_route: str
+     warnings: list[str] = field(default_factory=list)
++    keepouts: list[tuple[float, float, float, float]] = field(default_factory=list)
+ 
+     def index(self, ref: str) -> int:
+         for i, p in enumerate(self.parts):
+@@ -248,6 +266,28 @@ def read_footprints(root: Node) -> dict[str, _FpInfo]:
+     return out
+ 
+ 
++def read_keepouts(root: Node) -> list[tuple[float, float, float, float]]:
++    """Bounding boxes of zones that forbid footprints (KiCad keepout rule areas)."""
++    out = []
++    for z in root.children("zone"):
++        ko = z.child("keepout")
++        if ko is None:
++            continue
++        fp = ko.child("footprints")
++        if fp is None or not fp.atoms() or fp.atoms()[0] != "not_allowed":
++            continue
++        poly = z.child("polygon")
++        pts_node = poly.child("pts") if poly is not None else None
++        if pts_node is None:
++            continue
++        pts = [_xy(xy) for xy in pts_node.children("xy")]
++        if not pts:
++            continue
++        out.append((min(p[0] for p in pts), min(p[1] for p in pts),
++                    max(p[0] for p in pts), max(p[1] for p in pts)))
++    return out
++
++
+ # ---------------------------------------------------------------- load routes
+ 
+ 
+@@ -297,7 +337,9 @@ def load_board(path: str | Path, config: dict) -> Board:
+         pos, pads = _load_kicad_cli(path, cli)
+         route = f"kicad-cli ({kicad.version(cli)}); pcbnew not importable: {e}"
+ 
+-    return _build(path, outline, rectangular, route, fps, pos, pads, config, warnings)
++    board = _build(path, outline, rectangular, route, fps, pos, pads, config, warnings)
++    board.keepouts = read_keepouts(root)
++    return board
+ 
+ 
+ def _build(path, outline, rectangular, route, fps, pos, pads, config, warnings) -> Board:
+diff --git a/pcb_place/objective.py b/pcb_place/objective.py
+index 1be0e9e..c4ad795 100644
+--- a/pcb_place/objective.py
++++ b/pcb_place/objective.py
+@@ -2,7 +2,8 @@
+ 
+ total = w_hpwl * HPWL
+       + w_overlap * (sum of pairwise courtyard overlap areas, mm^2)
+-      + w_outside * (courtyard area outside the placement area, mm^2)
++      + w_outside * (courtyard area outside the placement area, plus
++        courtyard area inside footprint keepouts, mm^2)
+       + w_thermal * sum over hot pairs of max(0, d_min - gap)^2
+ 
+ Courtyards are approximated by their axis-aligned bounding box in board
+@@ -84,6 +85,7 @@ class Objective:
+         self.area = (x0 + margin, y0 + margin, x1 - margin, y1 - margin)
+ 
+         self.board = board
++        self.keepouts = list(board.keepouts)
+         n = len(board.parts)
+         self.n = n
+         self.court = [
+@@ -128,7 +130,7 @@ class Objective:
+             self.P[self.slices[i]] = rotate(p.pad_local, r) + (cx, cy)
+         b = rotated_bbox(self.court[i], r)
+         self.bbox[i] = (cx + b[0], cy + b[1], cx + b[2], cy + b[3])
+-        self.outside[i] = self._outside_area(self.bbox[i])
++        self.outside[i] = self._outside_area(self.bbox[i]) + self._keepout_area(self.bbox[i])
+ 
+     def _outside_area(self, b) -> float:
+         a = self.area
+@@ -137,6 +139,14 @@ class Objective:
+         iy = max(0.0, min(b[3], a[3]) - max(b[1], a[1]))
+         return total - ix * iy
+ 
++    def _keepout_area(self, b) -> float:
++        total = 0.0
++        for k in self.keepouts:
++            ix = max(0.0, min(b[2], k[2]) - max(b[0], k[0]))
++            iy = max(0.0, min(b[3], k[3]) - max(b[1], k[1]))
++            total += ix * iy
++        return total
++
+     def _overlap_row(self, i: int) -> np.ndarray:
+         b, B = self.bbox[i], self.bbox
+         ix = np.clip(np.minimum(b[2], B[:, 2]) - np.maximum(b[0], B[:, 0]), 0, None)
+diff --git a/tests/test_keepout.py b/tests/test_keepout.py
+new file mode 100644
+index 0000000..5441654
+--- /dev/null
++++ b/tests/test_keepout.py
+@@ -0,0 +1,15 @@
++from pcb_place.board import read_keepouts
++from pcb_place.sexpr import parse
++
++BOARD = """(kicad_pcb
++  (zone (layers "F.Cu") (keepout (tracks not_allowed) (footprints not_allowed))
++    (polygon (pts (xy 0 0) (xy 10 0) (xy 10 5) (xy 0 5)))))"""
++
++
++def test_reads_footprint_keepout_rectangle():
++    assert read_keepouts(parse(BOARD)) == [(0.0, 0.0, 10.0, 5.0)]
++
++
++def test_ignores_zones_that_allow_footprints():
++    text = BOARD.replace("(footprints not_allowed)", "(footprints allowed)")
++    assert read_keepouts(parse(text)) == []

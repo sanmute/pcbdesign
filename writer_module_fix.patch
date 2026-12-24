@@ -1,0 +1,13 @@
+diff --git a/pcb_place/writer.py b/pcb_place/writer.py
+index e061f0b..936f391 100644
+--- a/pcb_place/writer.py
++++ b/pcb_place/writer.py
+@@ -63,7 +63,7 @@ def write_candidate(src: Path, dst: Path, board: Board, state: State, config: di
+ 
+     edits: list[tuple[int, int, str]] = []
+     moved, rotated, touched_nets = [], [], set()
+-    for fp in root.children("footprint"):
++    for fp in [*root.children("footprint"), *root.children("module")]:
+         ref = _footprint_ref(fp)
+         if ref not in index:
+             continue

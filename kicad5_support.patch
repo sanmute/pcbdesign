@@ -1,0 +1,65 @@
+diff --git a/pcb_place/board.py b/pcb_place/board.py
+index a42a84b..d6c208a 100644
+--- a/pcb_place/board.py
++++ b/pcb_place/board.py
+@@ -117,6 +117,21 @@ def _arc_points(p0, pm, p1) -> list[tuple[float, float]]:
+     return pts
+ 
+ 
++def _old_arc_points(node: Node) -> list[tuple[float, float]]:
++    """KiCad 5 arcs: start is the centre, end is the arc start, angle is the sweep in degrees."""
++    cx, cy = _xy(node.child("start"))
++    x0, y0 = _xy(node.child("end"))
++    sweep = fnum(node.child("angle").atoms()[0])
++    dx, dy = x0 - cx, y0 - cy
++
++    def rot(deg: float) -> tuple[float, float]:
++        t = math.radians(deg)
++        c, sn = math.cos(t), math.sin(t)
++        return (cx + dx * c - dy * sn, cy + dx * sn + dy * c)
++
++    return _arc_points((x0, y0), rot(sweep / 2), rot(sweep))
++
++
+ def _shape_points(node: Node, prefix: str) -> list[tuple[float, float]]:
+     kind = node.name[len(prefix):]
+     if kind in ("line", "rect"):
+@@ -127,6 +142,8 @@ def _shape_points(node: Node, prefix: str) -> list[tuple[float, float]]:
+         r = math.hypot(ex - cx, ey - cy)
+         return [(cx - r, cy - r), (cx + r, cy + r)]
+     if kind == "arc":
++        if node.child("mid") is None and node.child("angle") is not None:
++            return _old_arc_points(node)
+         return _arc_points(_xy(node.child("start")), _xy(node.child("mid")), _xy(node.child("end")))
+     if kind == "poly":
+         pts = node.child("pts")
+@@ -211,7 +228,7 @@ def _footprint_ref(fp: Node) -> str | None:
+ 
+ def read_footprints(root: Node) -> dict[str, _FpInfo]:
+     out: dict[str, _FpInfo] = {}
+-    for fp in root.children("footprint"):
++    for fp in [*root.children("footprint"), *root.children("module")]:
+         ref = _footprint_ref(fp)
+         if not ref:
+             continue
+diff --git a/tests/test_kicad5_arcs.py b/tests/test_kicad5_arcs.py
+new file mode 100644
+index 0000000..d4bf097
+--- /dev/null
++++ b/tests/test_kicad5_arcs.py
+@@ -0,0 +1,15 @@
++import math
++
++from pcb_place.board import _shape_points
++from pcb_place.sexpr import parse
++
++
++def _near(points, target, tol=1e-3):
++    return any(math.hypot(x - target[0], y - target[1]) <= tol for x, y in points)
++
++
++def test_kicad5_arc_endpoints():
++    node = parse("(gr_arc (start 117 23.2) (end 119.5 23.2) (angle -90) (layer Edge.Cuts) (width 0.15))")
++    pts = _shape_points(node, "gr_")
++    assert _near(pts, (119.5, 23.2))
++    assert _near(pts, (117.0, 20.7))

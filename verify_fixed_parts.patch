@@ -1,0 +1,28 @@
+diff --git a/pcb_place/verify.py b/pcb_place/verify.py
+index 94dfc4f..71040ed 100644
+--- a/pcb_place/verify.py
++++ b/pcb_place/verify.py
+@@ -73,10 +73,14 @@ def reload_check(cli: str, candidate: Path, board: Board, state: State) -> dict:
+     for r in kicad.export_ipcd356(cli, candidate):
+         pads.setdefault((r.ref, r.pin), []).append((r.x, r.y))
+     fp_err, rot_err, pad_err, missing = 0.0, 0.0, 0.0, []
++    fixed_not_exported: list[str] = []
+     for i, p in enumerate(board.parts):
+         r = pos.get(p.ref)
+         if r is None:
+-            missing.append(p.ref)
++            if p.fixed:
++                fixed_not_exported.append(p.ref)
++            else:
++                missing.append(p.ref)
+             continue
+         fp_err = max(fp_err, float(np.hypot(r.x - state.x[i], r.y - state.y[i])))
+         rot_err = max(rot_err, abs(((r.rot - state.rot[i]) + 180) % 360 - 180))
+@@ -93,6 +97,7 @@ def reload_check(cli: str, candidate: Path, board: Board, state: State) -> dict:
+         "max_rotation_error_deg": round(rot_err, 6),
+         "max_pad_error_mm": round(pad_err, 6),
+         "missing": missing,
++        "fixed_not_in_export": fixed_not_exported,
+     }
+ 
+ 

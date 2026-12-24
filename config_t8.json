@@ -1,0 +1,165 @@
+{
+  "seed": 8,
+  "kicad_cli": null,
+  "weights": {
+    "hpwl": 1.0,
+    "overlap": 50.0,
+    "outside": 50.0,
+    "thermal": 10.0,
+    "proximity": 20.0
+  },
+  "hot_parts": [],
+  "hot_min_distance_mm": 5.0,
+  "edge_margin_mm": 0.5,
+  "courtyard_spacing_mm": 0.25,
+  "default_courtyard_margin_mm": 0.25,
+  "fixed_parts": [
+    "D1",
+    "D10",
+    "D11",
+    "D12",
+    "D14",
+    "D15",
+    "D16",
+    "D17",
+    "D2",
+    "D3",
+    "D4",
+    "D5",
+    "D6",
+    "D7",
+    "D8",
+    "D9",
+    "J1",
+    "J2",
+    "J3",
+    "RE1",
+    "RV1",
+    "RV10",
+    "RV2",
+    "RV3",
+    "RV4",
+    "RV5",
+    "RV6",
+    "RV7",
+    "RV8",
+    "RV9",
+    "SW1",
+    "SW10",
+    "SW11",
+    "SW12",
+    "SW13",
+    "SW14",
+    "SW15",
+    "SW16",
+    "SW17",
+    "SW18",
+    "SW19",
+    "SW2",
+    "SW20",
+    "SW21",
+    "SW22",
+    "SW23",
+    "SW24",
+    "SW3",
+    "SW4",
+    "SW5",
+    "SW6",
+    "SW7",
+    "SW8",
+    "SW9",
+    "U1",
+    "U3"
+  ],
+  "ignore_nets": [],
+  "anneal": {
+    "max_iterations": 1000000,
+    "stall_iterations": 1000000,
+    "t_start": "auto",
+    "t_end_fraction": 0.001,
+    "max_translate_mm": 15.0,
+    "min_translate_mm": 0.25,
+    "grid_mm": 0.05,
+    "log_every": 500,
+    "move_probabilities": {
+      "translate": 0.7,
+      "rotate": 0.2,
+      "swap": 0.1
+    }
+  },
+  "routing": {
+    "remove_tracks_on_moved_nets": true,
+    "remove_all_tracks": true
+  },
+  "report": {
+    "moved_threshold_mm": 10.0
+  },
+  "purpose": {
+    "rules_file": "purpose_rules.json",
+    "unknown_threshold": 2.0
+  },
+  "firmware": {
+    "chip_profiles": "firmware/chip_profiles.json",
+    "evidence_rules": "firmware/evidence_rules.json",
+    "min_string_length": 6,
+    "ghidra_timeout_s": 600,
+    "pyghidra_python": null
+  },
+  "proximity": [
+    {
+      "part": "C1",
+      "to": "U6",
+      "max_mm": 5.0
+    },
+    {
+      "part": "C21",
+      "to": "U1",
+      "max_mm": 5.0
+    },
+    {
+      "part": "C22",
+      "to": "U10",
+      "max_mm": 5.0
+    },
+    {
+      "part": "C23",
+      "to": "U10",
+      "max_mm": 5.0
+    },
+    {
+      "part": "C24",
+      "to": "U8",
+      "max_mm": 5.0
+    },
+    {
+      "part": "C25",
+      "to": "U5",
+      "max_mm": 5.0
+    },
+    {
+      "part": "C26",
+      "to": "U5",
+      "max_mm": 5.0
+    },
+    {
+      "part": "C27",
+      "to": "U9",
+      "max_mm": 5.0
+    },
+    {
+      "part": "C28",
+      "to": "U9",
+      "max_mm": 5.0
+    },
+    {
+      "part": "C29",
+      "to": "U4",
+      "max_mm": 5.0
+    },
+    {
+      "part": "C30",
+      "to": "U11",
+      "max_mm": 5.0
+    }
+  ]
+}

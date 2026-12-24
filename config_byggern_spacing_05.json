@@ -1,0 +1,49 @@
+{
+  "seed": 42,
+  "kicad_cli": null,
+  "weights": {
+    "hpwl": 1.0,
+    "overlap": 50.0,
+    "outside": 50.0,
+    "thermal": 10.0
+  },
+  "hot_parts": [],
+  "hot_min_distance_mm": 5.0,
+  "edge_margin_mm": 0.5,
+  "courtyard_spacing_mm": 0.5,
+  "default_courtyard_margin_mm": 0.25,
+  "fixed_parts": [],
+  "ignore_nets": [],
+  "anneal": {
+    "max_iterations": 1000000,
+    "stall_iterations": 1000000,
+    "t_start": "auto",
+    "t_end_fraction": 0.001,
+    "max_translate_mm": 15.0,
+    "min_translate_mm": 0.25,
+    "grid_mm": 0.05,
+    "log_every": 500,
+    "move_probabilities": {
+      "translate": 0.7,
+      "rotate": 0.2,
+      "swap": 0.1
+    }
+  },
+  "routing": {
+    "remove_tracks_on_moved_nets": true
+  },
+  "report": {
+    "moved_threshold_mm": 10.0
+  },
+  "purpose": {
+    "rules_file": "purpose_rules.json",
+    "unknown_threshold": 2.0
+  },
+  "firmware": {
+    "chip_profiles": "firmware/chip_profiles.json",
+    "evidence_rules": "firmware/evidence_rules.json",
+    "min_string_length": 6,
+    "ghidra_timeout_s": 600,
+    "pyghidra_python": null
+  }
+}
