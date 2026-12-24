@@ -54,6 +54,7 @@ class Board:
     outline_rectangular: bool
     load_route: str
     warnings: list[str] = field(default_factory=list)
+    keepouts: list[tuple[float, float, float, float]] = field(default_factory=list)
 
     def index(self, ref: str) -> int:
         for i, p in enumerate(self.parts):
@@ -117,6 +118,21 @@ def _arc_points(p0, pm, p1) -> list[tuple[float, float]]:
     return pts
 
 
+def _old_arc_points(node: Node) -> list[tuple[float, float]]:
+    """KiCad 5 arcs: start is the centre, end is the arc start, angle is the sweep in degrees."""
+    cx, cy = _xy(node.child("start"))
+    x0, y0 = _xy(node.child("end"))
+    sweep = fnum(node.child("angle").atoms()[0])
+    dx, dy = x0 - cx, y0 - cy
+
+    def rot(deg: float) -> tuple[float, float]:
+        t = math.radians(deg)
+        c, sn = math.cos(t), math.sin(t)
+        return (cx + dx * c - dy * sn, cy + dx * sn + dy * c)
+
+    return _arc_points((x0, y0), rot(sweep / 2), rot(sweep))
+
+
 def _shape_points(node: Node, prefix: str) -> list[tuple[float, float]]:
     kind = node.name[len(prefix):]
     if kind in ("line", "rect"):
@@ -127,6 +143,8 @@ def _shape_points(node: Node, prefix: str) -> list[tuple[float, float]]:
         r = math.hypot(ex - cx, ey - cy)
         return [(cx - r, cy - r), (cx + r, cy + r)]
     if kind == "arc":
+        if node.child("mid") is None and node.child("angle") is not None:
+            return _old_arc_points(node)
         return _arc_points(_xy(node.child("start")), _xy(node.child("mid")), _xy(node.child("end")))
     if kind == "poly":
         pts = node.child("pts")
@@ -211,7 +229,7 @@ def _footprint_ref(fp: Node) -> str | None:
 
 def read_footprints(root: Node) -> dict[str, _FpInfo]:
     out: dict[str, _FpInfo] = {}
-    for fp in root.children("footprint"):
+    for fp in [*root.children("footprint"), *root.children("module")]:
         ref = _footprint_ref(fp)
         if not ref:
             continue
@@ -245,6 +263,29 @@ def read_footprints(root: Node) -> dict[str, _FpInfo]:
             side="bottom" if layer == "B.Cu" else "top", locked=locked,
             courtyard=bbox(court_pts), pad_bbox=bbox(pad_pts),
         )
+    return out
+
+
+def read_keepouts(root: Node) -> list[tuple[float, float, float, float]]:
+    """Bounding boxes of zones that forbid footprints (KiCad keepout rule areas)."""
+    out = []
+    containers = [root, *root.children("footprint"), *root.children("module")]
+    for z in [z for c in containers for z in c.children("zone")]:
+        ko = z.child("keepout")
+        if ko is None:
+            continue
+        fp = ko.child("footprints")
+        if fp is None or not fp.atoms() or fp.atoms()[0] != "not_allowed":
+            continue
+        poly = z.child("polygon")
+        pts_node = poly.child("pts") if poly is not None else None
+        if pts_node is None:
+            continue
+        pts = [_xy(xy) for xy in pts_node.children("xy")]
+        if not pts:
+            continue
+        out.append((min(p[0] for p in pts), min(p[1] for p in pts),
+                    max(p[0] for p in pts), max(p[1] for p in pts)))
     return out
 
 
@@ -297,7 +338,9 @@ def load_board(path: str | Path, config: dict) -> Board:
         pos, pads = _load_kicad_cli(path, cli)
         route = f"kicad-cli ({kicad.version(cli)}); pcbnew not importable: {e}"
 
-    return _build(path, outline, rectangular, route, fps, pos, pads, config, warnings)
+    board = _build(path, outline, rectangular, route, fps, pos, pads, config, warnings)
+    board.keepouts = read_keepouts(root)
+    return board
 
 
 def _build(path, outline, rectangular, route, fps, pos, pads, config, warnings) -> Board:

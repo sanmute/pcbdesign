@@ -164,13 +164,14 @@ class DrcResult:
         }
 
 
-def run_drc(cli: str, board: Path, report_path: Path) -> DrcResult:
+def run_drc(cli: str, board: Path, report_path: Path, save: bool = False) -> DrcResult:
     """Run kicad-cli DRC and count violations by severity.
 
     "Errors" are violations of severity "error". Unconnected items (ratsnest)
     are counted separately: placement without routing always leaves some.
     """
     proc = _run(cli, ["pcb", "drc", "--format", "json", "--severity-all", "--units", "mm",
+                      "--refill-zones", *(["--save-board"] if save else []),
                       "--output", str(report_path), str(board)])
     if not report_path.exists():
         raise KicadCliError(f"kicad-cli pcb drc failed: {proc.stderr or proc.stdout}")

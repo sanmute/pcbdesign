@@ -63,7 +63,7 @@ def write_candidate(src: Path, dst: Path, board: Board, state: State, config: di
 
     edits: list[tuple[int, int, str]] = []
     moved, rotated, touched_nets = [], [], set()
-    for fp in root.children("footprint"):
+    for fp in [*root.children("footprint"), *root.children("module")]:
         ref = _footprint_ref(fp)
         if ref not in index:
             continue
@@ -99,7 +99,8 @@ def write_candidate(src: Path, dst: Path, board: Board, state: State, config: di
 
     removed = 0
     cleared: list[str] = []
-    if config.get("routing", {}).get("remove_tracks_on_moved_nets", True) and touched_nets:
+    strip_all = bool(moved) and config.get("routing", {}).get("remove_all_tracks", False)
+    if strip_all or (config.get("routing", {}).get("remove_tracks_on_moved_nets", True) and touched_nets):
         number_to_name = {str(n.atoms()[0]): str(n.atoms()[1])
                           for n in root.children("net") if len(n.atoms()) >= 2}
         touched_nets.discard("")
@@ -111,7 +112,7 @@ def write_candidate(src: Path, dst: Path, board: Board, state: State, config: di
                 continue
             v = net.atoms()[0]
             name = str(v) if isinstance(v, QStr) else number_to_name.get(str(v), str(v))
-            if name in touched_nets:
+            if strip_all or name in touched_nets:
                 s, e = _line_span(text, item.start, item.end)
                 edits.append((s, e, ""))
                 removed += 1
