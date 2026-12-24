@@ -1,0 +1,37 @@
+diff --git a/pcb_place/kicad.py b/pcb_place/kicad.py
+index 5d1475c..3a8f4ab 100644
+--- a/pcb_place/kicad.py
++++ b/pcb_place/kicad.py
+@@ -132,6 +132,8 @@ def parse_ipcd356(text: str) -> list[PadRow]:
+             net = line[3:17].strip()
+             net = aliases.get(net, net)
+             ref = line[20:26].strip()
++            if ref == "VIA":
++                continue
+             pin = line[27:31].strip()
+             access_code = line[39:41]
+             m = _XY.search(line, 41)
+diff --git a/tests/test_ipcd356_vias.py b/tests/test_ipcd356_vias.py
+new file mode 100644
+index 0000000..8fc1dc0
+--- /dev/null
++++ b/tests/test_ipcd356_vias.py
+@@ -0,0 +1,18 @@
++from pcb_place.kicad import parse_ipcd356
++
++
++def _rec(code, net, ref, pin, access, x, y):
++    line = [" "] * 60
++    for start, text in ((0, code), (3, net), (20, ref), (27, pin), (39, access)):
++        line[start:start + len(text)] = text
++    line[41:] = list(f"X{x:06d}Y{y:06d}")
++    return "".join(line)
++
++
++def test_via_records_are_skipped():
++    text = "\n".join([
++        _rec("317", "GND", "R1", "1", "01", 1000, 2000),
++        _rec("317", "GND", "VIA", "", "01", 3000, 4000),
++    ])
++    rows = parse_ipcd356(text)
++    assert [r.ref for r in rows] == ["R1"]

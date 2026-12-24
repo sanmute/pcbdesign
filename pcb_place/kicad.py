@@ -132,6 +132,8 @@ def parse_ipcd356(text: str) -> list[PadRow]:
             net = line[3:17].strip()
             net = aliases.get(net, net)
             ref = line[20:26].strip()
+            if ref == "VIA":
+                continue
             pin = line[27:31].strip()
             access_code = line[39:41]
             m = _XY.search(line, 41)
