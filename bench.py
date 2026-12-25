@@ -161,13 +161,36 @@ def route_runs(board: Path, out: Path, args) -> dict:
     return {"runs": runs}
 
 
-def bench_board(source: Path, work: Path, args) -> dict:
+def copy_board(source: Path, work: Path) -> Path:
+    """A working copy with its project and rule files."""
     work.mkdir(parents=True, exist_ok=True)
     board = work / "original.kicad_pcb"
     shutil.copy(source, board)
     for suffix in (".kicad_pro", ".kicad_dru"):
         if source.with_suffix(suffix).exists():
             shutil.copy(source.with_suffix(suffix), board.with_suffix(suffix))
+    return board
+
+
+def place(board: Path, config: dict, work: Path, args) -> dict:
+    """Place with config's seed: the verdict, how many parts moved, and the candidate if accepted."""
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+    out = work / "place"
+    shutil.rmtree(out, ignore_errors=True)
+    code, text = run([sys.executable, "-u", "run_placement.py", "--board", board, "--config", work / "config.json",
+                      "--out", out], work / "place.log", args.timeout)
+    verdict = [ln for ln in text.splitlines() if ln.startswith(("candidate ACCEPTED", "candidate REJECTED"))]
+    if code or not verdict:
+        return {"crashed": (text.strip().splitlines() or ["no output"])[-1][:200]}
+    moved = re.search(r"(\d+) parts moved", text)
+    accepted = verdict[-1].startswith("candidate ACCEPTED")
+    return {"verdict": verdict[-1].removeprefix("candidate "), "moved": int(moved.group(1)) if moved else None,
+            "candidate": out / "board_candidate.kicad_pcb" if accepted else None}
+
+
+def bench_board(source: Path, work: Path, args) -> dict:
+    board = copy_board(source, work)
     result = {"board": source.stem, "placement": "not run"}
     try:
         config = make_config(board, args.seed)
@@ -179,21 +202,14 @@ def bench_board(source: Path, work: Path, args) -> dict:
 
     for seed in range(args.seed, args.seed + args.attempts):
         config["seed"] = seed
-        (work / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
-        place = work / "place"
-        shutil.rmtree(place, ignore_errors=True)
-        code, text = run([sys.executable, "-u", "run_placement.py", "--board", board, "--config", work / "config.json",
-                          "--out", place], work / "place.log", args.timeout)
-        verdict = [ln for ln in text.splitlines() if ln.startswith(("candidate ACCEPTED", "candidate REJECTED"))]
-        if code or not verdict:
-            result["placement"] = "crashed: " + (text.strip().splitlines() or ["no output"])[-1][:200]
+        placed = place(board, config, work, args)
+        if "crashed" in placed:
+            result["placement"] = "crashed: " + placed["crashed"]
             return result
-        moved = re.search(r"(\d+) parts moved", text)
-        result["moved"] = int(moved.group(1)) if moved else None
-        result["placement"] = f"seed {seed}, {result['moved']} moved: {verdict[-1].removeprefix('candidate ')}"
-        if verdict[-1].startswith("candidate ACCEPTED"):
-            candidate = place / "board_candidate.kicad_pcb"
-            result["placed"] = route_runs(candidate, work / "route_placed", args)
+        result["moved"] = placed["moved"]
+        result["placement"] = f"seed {seed}, {placed['moved']} moved: {placed['verdict']}"
+        if placed["candidate"]:
+            result["placed"] = route_runs(placed["candidate"], work / "route_placed", args)
             return result
     return result
 
