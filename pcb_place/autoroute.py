@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 from . import kicad
+from .board import copper_text_boxes
 from .sexpr import parse
 
 BRIDGE = Path(__file__).with_name("kicad_bridge.py")
@@ -107,11 +108,61 @@ def open_layers(board: Path) -> int:
     return n
 
 
+def _without_lists(text: str, head: str) -> tuple[str, int]:
+    """Remove every parenthesised list starting with head, matching brackets."""
+    count = 0
+    while (start := text.find(head)) >= 0:
+        depth, end = 0, start
+        for end in range(start, len(text)):
+            depth += {"(": 1, ")": -1}.get(text[end], 0)
+            if depth == 0:
+                break
+        text = text[:start].rstrip(" ") + text[end + 1:].lstrip("\n")
+        count += 1
+    return text, count
+
+
+def adjust_dsn(dsn: Path, board: Path) -> list[str]:
+    """Fix two things the DSN export gets wrong for routing; return what was changed.
+
+    On two-layer boards a plane lets the router assume its pads are already joined,
+    but its own tracks then cut the copper pour apart, so ground is routed as tracks.
+    Text printed in copper is not exported at all, so it is added as keepouts.
+    """
+    text = dsn.read_text(encoding="utf-8", errors="surrogateescape")
+    root = parse(board.read_text(encoding="utf-8"))
+    layers = root.child("layers")
+    copper = [n.atoms() for n in (layers.children() if layers is not None else [])
+              if n.atoms() and str(n.atoms()[0]).endswith(".Cu")]
+    notes = []
+    if len(copper) == 2:
+        text, planes = _without_lists(text, "(plane ")
+        if planes:
+            notes.append(f"ground/power pours ignored while routing ({planes}), so those nets get real tracks")
+    keepouts = []
+    for atoms in copper:  # name, type, optional user name (which is what the DSN uses)
+        name = str(atoms[2]) if len(atoms) > 2 else str(atoms[0])
+        name = f'"{name}"' if " " in name else name  # Freerouting drops needlessly quoted layers
+        for x0, y0, x1, y1 in copper_text_boxes(root, str(atoms[0])):
+            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+            points = "  ".join(f"{x * 1000:.0f} {-y * 1000:.0f}" for x, y in corners)
+            keepouts.append(f'    (keepout "" (polygon {name} 0  {points}))\n')
+    if keepouts:
+        # A keepout naming a layer that is not defined yet is dropped, so they go after the layers.
+        marker = text.index("(boundary", text.index("(structure"))
+        text = text[:marker] + "".join(keepouts).lstrip() + "    " + text[marker:]
+        notes.append(f"{len(keepouts)} copper text area(s) kept free of tracks")
+    dsn.write_text(text, encoding="utf-8", errors="surrogateescape")
+    return notes
+
+
 def route(python: str, freerouting: str, board: Path, out: Path, timeout: int) -> Path:
     dsn, ses, routed = out / "board.dsn", out / "board.ses", out / "routed.kicad_pcb"
     for stale in (dsn, ses, routed):
         stale.unlink(missing_ok=True)
     bridge(python, out, {"op": "export_dsn", "board": str(board), "dsn": str(dsn)})
+    for note in adjust_dsn(dsn, board):
+        print(note)
     cmd = [*shlex.split(freerouting), "-de", str(dsn), "-do", str(ses), "--gui.enabled=false"]
     narrowest = board_rules(board).get("min_track_width", 0)
     if narrowest:  # Freerouting may neck tracks down at tight pads; stop at the board minimum
@@ -125,11 +176,18 @@ def route(python: str, freerouting: str, board: Path, out: Path, timeout: int) -
     return routed
 
 
+def _is_teardrop(node) -> bool:
+    """A copper zone KiCad generated around an old track end; left behind it is an unreachable island."""
+    attr = node.child("attr") if node.name == "zone" else None
+    return attr is not None and attr.child("teardrop") is not None
+
+
 def strip_tracks(board: Path) -> int:
-    """Remove unlocked tracks, arcs and vias from a working copy; return how many."""
+    """Remove unlocked tracks, arcs, vias and the teardrops on them from a working copy; return how many."""
     text = board.read_text(encoding="utf-8")
     spans = sorted((n.start, n.end) for n in parse(text).children()
-                   if n.name in ("segment", "arc", "via") and "(locked yes)" not in text[n.start:n.end])
+                   if (n.name in ("segment", "arc", "via") and "(locked yes)" not in text[n.start:n.end])
+                   or _is_teardrop(n))
     pieces, pos = [], 0
     for start, end in spans:
         pieces.append(text[pos:start])

@@ -294,12 +294,14 @@ def read_keepouts(root: Node) -> list[tuple[float, float, float, float]]:
     return out + copper_text_boxes(root)
 
 
-def copper_text_boxes(root: Node) -> list[tuple[float, float, float, float]]:
+def copper_text_boxes(root: Node, on: str | None = None) -> list[tuple[float, float, float, float]]:
     """Approximate bounding boxes of board-level text on copper, which parts must not cover."""
     out = []
     for t in root.children("gr_text"):
         layer, at, effects = t.child("layer"), t.child("at"), t.child("effects")
         if layer is None or at is None or not layer.atoms() or not layer.atoms()[0].endswith(".Cu"):
+            continue
+        if on is not None and layer.atoms()[0] != on:
             continue
         font = effects.child("font") if effects is not None else None
         size = font.child("size") if font is not None else None

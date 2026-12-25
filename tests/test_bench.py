@@ -28,7 +28,8 @@ def test_bench_records_each_board_and_resumes(tmp_path, monkeypatch):
         work.mkdir(parents=True)
         same = {"unconnected": 0, "errors": {}, "vias": 2}
         return {"board": source.stem, "placement": "seed 7: ACCEPTED",
-                "original": {**same, "track_mm": 200.0}, "placed": {**same, "track_mm": 150.0}}
+                "original": {"runs": [{**same, "track_mm": 200.0}]},
+                "placed": {"runs": [{**same, "track_mm": 150.0}]}}
 
     monkeypatch.setattr(bench, "bench_board", fake)
     argv = [str(tmp_path / "a.kicad_pcb"), "--out", str(tmp_path / "out"), "--freerouting", "fr"]
@@ -69,3 +70,15 @@ def test_no_new_overlap_keeps_every_pair_legal():
     obj = Objective(board, config)
     terms = obj.full(result.best)
     assert terms.overlap <= 1e-6 and terms.hpwl < 20.0
+
+
+def test_repeated_runs_show_middle_and_range_and_resume(tmp_path, monkeypatch):
+    lengths = iter([1000.0, 1300.0, 1100.0])
+    monkeypatch.setattr(bench, "route", lambda board, out, args: (
+        out.mkdir(parents=True), {"unconnected": 0, "errors": {}, "vias": 1, "track_mm": next(lengths)})[1])
+    args = type("A", (), {"runs": 3})()
+    first = bench.route_runs(tmp_path / "b", tmp_path / "r", args)
+    assert bench.route_runs(tmp_path / "b", tmp_path / "r", args) == first
+    assert "1.10 (1.00 to 1.30) m" in bench.cell(first)
+    near = {"runs": [{"unconnected": 0, "track_mm": 1050.0}]}
+    assert bench.change({"original": first, "placed": near}) == "-5% (within router noise)"

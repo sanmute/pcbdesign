@@ -4,7 +4,9 @@
 
 Each board is copied first; the originals are never modified. For each one the
 original placement and pcb-place's placement are routed with the same autorouter.
-Finished boards are skipped on a rerun; delete their folder to run them again.
+With --runs above 1 the table shows the middle value and the range. Finished
+boards and routing runs are skipped on a rerun; use a new --out folder after
+changing the tool.
 """
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ import json
 import math
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import time
@@ -141,6 +144,22 @@ def route(board: Path, out: Path, args) -> dict:
             "seconds": round(time.time() - started), **measure(out / "routed.kicad_pcb")}
 
 
+def route_runs(board: Path, out: Path, args) -> dict:
+    """Route the same placement args.runs times, keeping every result."""
+    runs = []
+    for k in range(1, args.runs + 1):
+        folder = out / f"run{k}"
+        done = folder / "result.json"
+        if done.exists():
+            runs.append(json.loads(done.read_text(encoding="utf-8")))
+            continue
+        print(f"  {out.name} {k}/{args.runs}", flush=True)
+        shutil.rmtree(folder, ignore_errors=True)
+        runs.append(route(board, folder, args))
+        done.write_text(json.dumps(runs[-1], indent=2), encoding="utf-8")
+    return {"runs": runs}
+
+
 def bench_board(source: Path, work: Path, args) -> dict:
     work.mkdir(parents=True, exist_ok=True)
     board = work / "original.kicad_pcb"
@@ -155,7 +174,7 @@ def bench_board(source: Path, work: Path, args) -> dict:
         result["placement"] = f"could not read board: {type(e).__name__}: {e}"
         return result
     result.update(parts=len(footprints(board)), fixed=len(config["fixed_parts"]), pairs=len(config["proximity"]))
-    result["original"] = route(board, work / "route_original", args)
+    result["original"] = route_runs(board, work / "route_original", args)
 
     for seed in range(args.seed, args.seed + args.attempts):
         config["seed"] = seed
@@ -173,32 +192,52 @@ def bench_board(source: Path, work: Path, args) -> dict:
         result["placement"] = f"seed {seed}, {result['moved']} moved: {verdict[-1].removeprefix('candidate ')}"
         if verdict[-1].startswith("candidate ACCEPTED"):
             candidate = place / "board_candidate.kicad_pcb"
-            result["placed"] = route(candidate, work / "route_placed", args)
+            result["placed"] = route_runs(candidate, work / "route_placed", args)
             return result
     return result
 
 
-def cell(run_result: dict | None) -> str:
-    if not run_result:
+def spread(values: list[float], fmt: str = "{:g}") -> str:
+    """Middle value, followed by the range when the runs differ."""
+    low, mid, high = (fmt.format(v) for v in (min(values), statistics.median(values), max(values)))
+    return mid if low == high else f"{mid} ({low} to {high})"
+
+
+def cell(result: dict | None) -> str:
+    if not result:
         return "-"
-    if "failed" in run_result:
-        return "failed: " + run_result["failed"]
-    errors = sum(run_result["errors"].values())
-    return (f"{run_result['unconnected']} unconnected, {errors} new errors, "
-            f"{run_result['track_mm'] / 1000:.2f} m, {run_result['vias']} vias")
+    ok = [r for r in result["runs"] if "failed" not in r]
+    failed = [r["failed"] for r in result["runs"] if "failed" in r]
+    if not ok:
+        return "failed: " + failed[0]
+    text = (f"{spread([r['unconnected'] for r in ok])} unconnected, "
+            f"{spread([sum(r['errors'].values()) for r in ok])} new errors, "
+            f"{spread([r['track_mm'] / 1000 for r in ok], '{:.2f}')} m, "
+            f"{spread([r['vias'] for r in ok])} vias")
+    return text + (f"; {len(failed)} run(s) failed" if failed else "")
+
+
+def connected_lengths(result: dict | None) -> list[float]:
+    """Track lengths of the fully connected runs, if they are most of the runs."""
+    runs = (result or {}).get("runs", [])
+    lengths = [r["track_mm"] for r in runs if r.get("unconnected") == 0]
+    return lengths if 2 * len(lengths) > len(runs) else []
+
+
+def change(r: dict) -> str:
+    a, b = connected_lengths(r.get("original")), connected_lengths(r.get("placed"))
+    if r.get("moved") == 0 or not a or not b:
+        return "-"
+    text = f"{100 * (statistics.median(b) / statistics.median(a) - 1):+.0f}%"
+    return text + (" (within router noise)" if max(a) >= min(b) and max(b) >= min(a) else "")
 
 
 def table(results: list[dict]) -> str:
     lines = ["| Board | Parts (fixed) | Placement | Original routed | pcb-place routed | Track change |",
              "|---|---|---|---|---|---|"]
     for r in results:
-        a, b = r.get("original", {}), r.get("placed", {})
-        change = "-"
-        # Lengths are only comparable when both boards are fully connected.
-        if r.get("moved") != 0 and a.get("unconnected") == 0 and b.get("unconnected") == 0 and a.get("track_mm"):
-            change = f"{100 * (b['track_mm'] / a['track_mm'] - 1):+.0f}%"
         lines.append(f"| {r['board']} | {r.get('parts', '-')} ({r.get('fixed', '-')}) | {r['placement']} | "
-                     f"{cell(r.get('original'))} | {cell(r.get('placed'))} | {change} |")
+                     f"{cell(r.get('original'))} | {cell(r.get('placed'))} | {change(r)} |")
     return "\n".join(lines) + "\n"
 
 
@@ -211,6 +250,7 @@ def main(argv=None) -> int:
     ap.add_argument("--attempts", type=int, default=3, help="placement seeds to try before giving up")
     ap.add_argument("--timeout", type=int, default=3600, help="seconds per stage")
     ap.add_argument("--repair-seconds", type=int, default=600)
+    ap.add_argument("--runs", type=int, default=1, help="routing runs per placement")
     args = ap.parse_args(argv)
     args.out = args.out.expanduser().resolve()
     args.out.mkdir(parents=True, exist_ok=True)

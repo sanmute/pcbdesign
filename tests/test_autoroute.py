@@ -97,3 +97,28 @@ def test_inner_layer_planes_are_left_alone(tmp_path):
     text = '(kicad_pcb (layers (0 "F.Cu" signal) (4 "In1.Cu" power) (2 "B.Cu" signal)))'
     board.write_text(text)
     assert autoroute.open_layers(board) == 0 and board.read_text() == text
+
+
+def test_stripping_removes_teardrops_but_keeps_other_zones(tmp_path):
+    from pcb_place import autoroute
+    board = tmp_path / "b.kicad_pcb"
+    board.write_text('(kicad_pcb (segment (start 0 0) (end 1 1))'
+                     ' (zone (net 1) (attr (teardrop (type padvia))) (polygon))'
+                     ' (zone (net 2) (polygon)))')
+    assert autoroute.strip_tracks(board) == 2
+    text = board.read_text()
+    assert "teardrop" not in text and "(zone (net 2)" in text
+
+
+def test_router_input_drops_pours_and_keeps_tracks_off_copper_text(tmp_path):
+    from pcb_place import autoroute
+    board, dsn = tmp_path / "b.kicad_pcb", tmp_path / "b.dsn"
+    board.write_text('(kicad_pcb (layers (0 "F.Cu" signal "top_layer") (31 "B.Cu" signal))'
+                     ' (gr_text "HI" (at 10 20) (layer "F.Cu")))')
+    dsn.write_text('(pcb b (structure\n    (layer top_layer)\n    (boundary)\n'
+                   '    (plane GND (polygon B.Cu 0 1 2 (window (polygon B.Cu 0 3 4))))\n  ))')
+    assert len(autoroute.adjust_dsn(dsn, board)) == 2
+    text = dsn.read_text()
+    assert "(plane" not in text and "window" not in text
+    assert text.index("(layer top_layer)") < text.index('(keepout "" (polygon top_layer 0') < text.index("(boundary")
+    assert text.count("(") == text.count(")")
