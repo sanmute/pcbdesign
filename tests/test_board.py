@@ -61,6 +61,7 @@ def test_rounded_corner_outline_bbox_includes_arcs():
 
 def test_loader_builds_parts_from_kicad_cli_rows(tmp_path, config, monkeypatch):
     p = _board(tmp_path, '  (gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts"))\n')
+    p.write_text(p.read_text().replace("(at 10 10)", "(at 10 10 90)"))  # agree with the rows below
     pos = parse_pos_csv('Ref,Val,Package,PosX,PosY,Rot,Side\n"R1","1k","R_0603",10,-10,90,top\n')
     pads = [board_mod.kicad.PadRow("A", "R1", "1", 10.0, 10.8, "top"),
             board_mod.kicad.PadRow("B", "R1", "2", 10.0, 9.2, "top")]

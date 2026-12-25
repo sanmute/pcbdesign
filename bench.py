@@ -97,7 +97,7 @@ def make_config(board: Path, seed: int) -> dict:
     config["no_new_overlap"] = True
     config["weights"].update(overlap=0.0, outside=0.0)  # limits above replace these rewards
     config["anneal"]["t_start"] = 5.0  # refine the existing layout instead of scattering it
-    config["ignore_drc_types"] = ["silk_overlap", "silk_over_copper", "silk_edge_clearance"]
+    config["ignore_drc_types"] = ["silk_overlap", "silk_over_copper", "silk_edge_clearance", "starved_thermal"]
     return config
 
 
@@ -138,7 +138,8 @@ def route(board: Path, out: Path, args) -> dict:
         reason = next((ln for ln in reversed(lines) if ln.startswith(("error:", "TIMEOUT"))), lines[-1])
         return {"failed": "Freerouting ran out of time" if "timed out" in reason else reason[:160]}
     data = json.loads(summary.read_text(encoding="utf-8"))
-    before = data.get("errors_before_routing", {})
+    before = dict(data.get("errors_before_routing", {}))
+    before.pop("starved_thermal", None)  # ignored at placement, so it must still count after routing
     added = {t: n - before.get(t, 0) for t, n in data["errors_by_type"].items() if n > before.get(t, 0)}
     return {"unconnected": data["unconnected"], "errors": added,
             "seconds": round(time.time() - started), **measure(out / "routed.kicad_pcb")}

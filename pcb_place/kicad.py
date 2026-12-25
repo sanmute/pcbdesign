@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 INCH = 25.4
@@ -104,7 +104,15 @@ def export_ipcd356(cli: str, board: Path) -> list[PadRow]:
         proc = _run(cli, ["pcb", "export", "ipcd356", "--output", str(out), str(board)])
         if proc.returncode != 0 or not out.exists():
             raise KicadCliError(f"kicad-cli pcb export ipcd356 failed: {proc.stderr or proc.stdout}")
-        return parse_ipcd356(out.read_text())
+        rows = parse_ipcd356(out.read_text())
+    # The export measures from the board's drill/place origin; positions and the file do not.
+    dx, dy = aux_origin(Path(board).read_text(encoding="utf-8"))
+    return [replace(r, x=r.x + dx, y=r.y + dy) for r in rows]
+
+
+def aux_origin(board_text: str) -> tuple[float, float]:
+    m = re.search(r"\(aux_axis_origin\s+(-?[\d.]+)\s+(-?[\d.]+)\)", board_text)
+    return (float(m.group(1)), float(m.group(2))) if m else (0.0, 0.0)
 
 
 _XY = re.compile(r"X([+-]?\d+)Y([+-]?\d+)")

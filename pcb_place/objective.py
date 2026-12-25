@@ -88,6 +88,9 @@ class Objective:
 
         self.board = board
         self.keepouts = list(board.keepouts)
+        # Pads, not bodies, must stay off copper text; the margin covers pad radius plus clearance.
+        m = float(config.get("pad_keepout_margin_mm", 1.1))
+        self.pad_keepouts = [(a - m, b - m, c + m, d + m) for a, b, c, d in board.pad_keepouts]
         n = len(board.parts)
         self.n = n
         self.court = [
@@ -124,6 +127,7 @@ class Objective:
         self.bbox = np.zeros((n, 4))
         self.ov = np.zeros((n, n))
         self.outside = np.zeros(n)
+        self.on_text = np.zeros(n)
         self.net_hpwl = np.zeros(len(self.net_ids))
         self.thermal = 0.0
         self.proximity = Proximity(board, config, self.slices)
@@ -137,7 +141,17 @@ class Objective:
             self.P[self.slices[i]] = rotate(p.pad_local, r) + (cx, cy)
         b = rotated_bbox(self.court[i], r)
         self.bbox[i] = (cx + b[0], cy + b[1], cx + b[2], cy + b[3])
-        self.outside[i] = self._outside_area(self.bbox[i]) + self._keepout_area(self.bbox[i])
+        self.on_text[i] = self._pads_on_text(p, cx, cy, r)
+        self.outside[i] = self._outside_area(self.bbox[i]) + self._keepout_area(self.bbox[i]) + self.on_text[i]
+
+    def _pads_on_text(self, part, cx, cy, rot) -> int:
+        if not self.pad_keepouts or part.all_pads is None or not len(part.all_pads):
+            return 0
+        pts = rotate(part.all_pads, rot) + (cx, cy)
+        hit = np.zeros(len(pts), dtype=bool)
+        for x0, y0, x1, y1 in self.pad_keepouts:
+            hit |= (pts[:, 0] > x0) & (pts[:, 0] < x1) & (pts[:, 1] > y0) & (pts[:, 1] < y1)
+        return int(hit.sum())
 
     def _outside_area(self, b) -> float:
         a = self.area
@@ -209,6 +223,7 @@ class Objective:
             self.bbox[changed].copy(),
             self.ov[changed].copy(),
             self.outside[changed].copy(),
+            self.on_text[changed].copy(),
             self.net_hpwl[nets].copy(),
             self.thermal,
         )
@@ -225,7 +240,7 @@ class Objective:
         undo_proximity = self.proximity.update(self.P, changed)
 
         def undo():
-            pads, bbox, ov_rows, outside, net_h, thermal = saved
+            pads, bbox, ov_rows, outside, on_text, net_h, thermal = saved
             for i, v in zip(changed, pads):
                 self.P[self.slices[i]] = v
             self.bbox[changed] = bbox
@@ -233,6 +248,7 @@ class Objective:
                 self.ov[i] = row
                 self.ov[:, i] = row
             self.outside[changed] = outside
+            self.on_text[changed] = on_text
             self.net_hpwl[nets] = net_h
             self.thermal = thermal
             undo_proximity()

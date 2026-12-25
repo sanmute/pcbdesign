@@ -114,7 +114,7 @@ def anneal(board: Board, config: dict, state: State | None = None,
     # Hard limit: no pair may overlap more, and no part may stick out further, than in the input.
     strict = bool(config.get("no_new_overlap", False))
     obj.full(state)
-    ov0, outside0 = obj.ov.copy(), obj.outside.copy()
+    ov0, outside0, text0 = obj.ov.copy(), obj.outside.copy(), obj.on_text.copy()
 
     best_state, best_total, last_improve = state.copy(), current, 0
     accepted = 0
@@ -136,7 +136,8 @@ def anneal(board: Board, config: dict, state: State | None = None,
         total, undo = obj.update(state, idx)
         delta = total - current
         illegal = strict and bool(np.any(obj.ov[idx] > ov0[idx] + 1e-6)
-                                  or np.any(obj.outside[idx] > outside0[idx] + 1e-6))
+                                  or np.any(obj.outside[idx] > outside0[idx] + 1e-6)
+                                  or np.any(obj.on_text[idx] > text0[idx]))
         if not illegal and (delta <= 0 or rng.random() < math.exp(-delta / T)):
             current = total
             accepted += 1

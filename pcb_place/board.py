@@ -15,7 +15,7 @@ counter-clockwise as seen from the top, exactly as stored in the file.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +44,7 @@ class Part:
     court_local: tuple[float, float, float, float]  # xmin, ymin, xmax, ymax in footprint frame
     court_source: str  # "courtyard" or "pads"
     through_hole: bool = False  # has pads that reach the other side
+    all_pads: np.ndarray | None = None  # every pad, netted or not
 
 
 @dataclass
@@ -56,6 +57,7 @@ class Board:
     load_route: str
     warnings: list[str] = field(default_factory=list)
     keepouts: list[tuple[float, float, float, float]] = field(default_factory=list)
+    pad_keepouts: list[tuple[float, float, float, float]] = field(default_factory=list)  # copper text
 
     def index(self, ref: str) -> int:
         for i, p in enumerate(self.parts):
@@ -291,7 +293,7 @@ def read_keepouts(root: Node) -> list[tuple[float, float, float, float]]:
             continue
         out.append((min(p[0] for p in pts), min(p[1] for p in pts),
                     max(p[0] for p in pts), max(p[1] for p in pts)))
-    return out + copper_text_boxes(root)
+    return out
 
 
 def copper_text_boxes(root: Node, on: str | None = None) -> list[tuple[float, float, float, float]]:
@@ -350,6 +352,58 @@ def _load_kicad_cli(path: Path, cli: str) -> tuple[list[kicad.PosRow], list[kica
     return kicad.export_positions(cli, path), kicad.export_ipcd356(cli, path)
 
 
+def pad_places(root: Node) -> dict[str, list[tuple[float, float]]]:
+    """Reference -> absolute position of every pad, as the board file has it."""
+    out = {}
+    for fp in [*root.children("footprint"), *root.children("module")]:
+        ref = next((str(p.atoms()[1]) for p in fp.children("property") if str(p.atoms()[0]) == "Reference"), None)
+        ref = next((str(t.atoms()[1]) for t in fp.children("fp_text") if str(t.atoms()[0]) == "reference"), ref)
+        if ref is None:
+            continue
+        x, y, deg = _at(fp)
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        out[ref] = [(x + px * c + py * s, y - px * s + py * c)
+                    for px, py, _ in (_at(pad) for pad in fp.children("pad"))]
+    return out
+
+
+def _at(node: Node) -> tuple[float, float, float]:
+    at = node.child("at").atoms()
+    angle = fnum(at[2]) if len(at) > 2 and at[2] not in ("locked", "unlocked") else 0.0
+    return fnum(at[0]), fnum(at[1]), angle
+
+
+def restore_refs(pads: list[kicad.PadRow], places: dict) -> list[kicad.PadRow]:
+    """IPC-D-356 cuts references to 6 characters; give each pad its full one back.
+
+    places is pad_places() of the same board file: among the references sharing
+    those 6 characters, the pad belongs to the one that has a pad at that spot.
+    """
+    short: dict[str, list[str]] = {}
+    for ref in places:
+        short.setdefault(ref[:6], []).append(ref)
+
+    def gap(ref: str, pad: kicad.PadRow) -> float:
+        return min((math.hypot(pad.x - x, pad.y - y) for x, y in places[ref]), default=math.inf)
+
+    out = []
+    for pad in pads:
+        same = short.get(pad.ref[:6], [])
+        if len(pad.ref) >= 6 and same:
+            pad = replace(pad, ref=min(same, key=lambda r: gap(r, pad)))
+        out.append(pad)
+    return out
+
+
+def check_pads(pads: list[kicad.PadRow], places: dict) -> None:
+    """Stop if the exported pads are not where the board file has them; moving parts would be nonsense."""
+    off = [p for p in pads if p.ref in places
+           and not any(math.hypot(p.x - x, p.y - y) < 0.01 for x, y in places[p.ref])]
+    if off:
+        raise BoardError(f"{len(off)} of {len(pads)} exported pads are not on a pad of their part "
+                         f"(first: {off[0].ref} pin {off[0].pin}); refusing to place this board")
+
+
 def load_board(path: str | Path, config: dict) -> Board:
     path = Path(path)
     if not path.is_file():
@@ -372,9 +426,13 @@ def load_board(path: str | Path, config: dict) -> Board:
         cli = kicad.find_kicad_cli(config.get("kicad_cli"))
         pos, pads = _load_kicad_cli(path, cli)
         route = f"kicad-cli ({kicad.version(cli)}); pcbnew not importable: {e}"
+        places = pad_places(root)
+        pads = restore_refs(pads, places)
+        check_pads(pads, places)
 
     board = _build(path, outline, rectangular, route, fps, pos, pads, config, warnings)
     board.keepouts = read_keepouts(root)
+    board.pad_keepouts = copper_text_boxes(root, "F.Cu")
     return board
 
 
@@ -417,7 +475,9 @@ def _build(path, outline, rectangular, route, fps, pos, pads, config, warnings) 
             elif side == "bottom":
                 fixed_reason = "bottom side (not optimised in stage 1)"
 
-        prs = [p for p in pads_by_ref.get(ref, []) if p.net in net_index]
+        every = pads_by_ref.get(ref, [])
+        all_pads = rotate(np.array([[p.x - x, p.y - y] for p in every]), -rot) if every else np.zeros((0, 2))
+        prs = [p for p in every if p.net in net_index]
         if prs:
             rel = np.array([[p.x - x, p.y - y] for p in prs])
             pad_local = rotate(rel, -rot)
@@ -441,7 +501,7 @@ def _build(path, outline, rectangular, route, fps, pos, pads, config, warnings) 
             ref=ref, footprint=info.footprint, x=x, y=y, rot=rot, side=side,
             fixed=bool(fixed_reason), fixed_reason=fixed_reason,
             pad_local=pad_local, pad_net=[net_index[p.net] for p in prs], pad_pin=[p.pin for p in prs],
-            court_local=court, court_source=src, through_hole=info.through_hole,
+            court_local=court, court_source=src, through_hole=info.through_hole, all_pads=all_pads,
         ))
 
     missing_hot = [r for r in config.get("hot_parts", []) if r not in fps]

@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from . import kicad
-from .board import Board, rotate
+from .board import Board, rotate, pad_places, restore_refs
 from .objective import State
 from .sexpr import parse
 
@@ -73,7 +73,8 @@ def reload_check(cli: str, candidate: Path, board: Board, state: State) -> dict:
     """
     pos = {r.ref: r for r in kicad.export_positions(cli, candidate)}
     pads: dict[tuple[str, str], list] = {}
-    for r in kicad.export_ipcd356(cli, candidate):
+    for r in restore_refs(kicad.export_ipcd356(cli, candidate),
+                          pad_places(parse(candidate.read_text(encoding="utf-8")))):
         pads.setdefault((r.ref, r.pin), []).append((r.x, r.y))
     fp_err, rot_err, pad_err, missing = 0.0, 0.0, 0.0, []
     fixed_not_exported: list[str] = []
@@ -160,12 +161,12 @@ def verify(cli: str, original: Path, candidate: Path, out_dir: Path,
     rc = reload_check(cli, candidate, board, state)
     # IPC-D-356 has 0.0001 inch resolution, so pads can be off by ~2 um.
     reload_ok = not rc["missing"] and rc["max_pad_error_mm"] < 0.01 and rc["max_rotation_error_deg"] < 1e-3
-    if added:
+    if not reload_ok:
+        reason = f"candidate as written does not match the optimised placement: {rc}"
+    elif added:
         reason = "candidate adds DRC errors: " + ", ".join(f"{t} +{n}" for t, n in added.items())
     elif after_zone != before_zone:
         reason = "no DRC errors added (zone-related errors: " + f"{before_zone} -> {after_zone}, not counted)"
-    elif not reload_ok:
-        reason = f"candidate as written does not match the optimised placement: {rc}"
     else:
         reason = "no DRC errors added"
     if ignored:
