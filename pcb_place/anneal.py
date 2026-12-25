@@ -101,11 +101,20 @@ def anneal(board: Board, config: dict, state: State | None = None,
                 ups.append(total - current)
             undo()
             apply(idx, old)
-        t0 = (float(np.mean(ups)) / -math.log(0.8)) if ups else 1.0
+        # "median" ignores the few moves that hit a large overlap or outline penalty.
+        average = np.median if cfg.get("t_start_statistic") == "median" else np.mean
+        t0 = (float(average(ups)) / -math.log(0.8)) if ups else 1.0
     else:
         t0 = float(t_cfg)
     t_end = t0 * float(cfg.get("t_end_fraction", 1e-3))
+    if "t_end" in cfg:  # absolute cap, so a large T0 cannot leave the run hot to the end
+        t_end = min(t_end, float(cfg["t_end"]))
     ratio = t_end / t0
+
+    # Hard limit: no pair may overlap more, and no part may stick out further, than in the input.
+    strict = bool(config.get("no_new_overlap", False))
+    obj.full(state)
+    ov0, outside0 = obj.ov.copy(), obj.outside.copy()
 
     best_state, best_total, last_improve = state.copy(), current, 0
     accepted = 0
@@ -126,7 +135,9 @@ def anneal(board: Board, config: dict, state: State | None = None,
         old = apply(idx, poses)
         total, undo = obj.update(state, idx)
         delta = total - current
-        if delta <= 0 or rng.random() < math.exp(-delta / T):
+        illegal = strict and bool(np.any(obj.ov[idx] > ov0[idx] + 1e-6)
+                                  or np.any(obj.outside[idx] > outside0[idx] + 1e-6))
+        if not illegal and (delta <= 0 or rng.random() < math.exp(-delta / T)):
             current = total
             accepted += 1
             accepted_by[kind] += 1

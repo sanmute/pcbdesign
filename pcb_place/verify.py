@@ -148,7 +148,7 @@ def _prepare_baseline(original: Path, candidate: Path, out_dir: Path) -> Path:
 
 
 def verify(cli: str, original: Path, candidate: Path, out_dir: Path,
-           board: Board, state: State) -> Verification:
+           board: Board, state: State, ignore: tuple[str, ...] = ()) -> Verification:
     baseline = _prepare_baseline(Path(original), Path(candidate), Path(out_dir))
     before = kicad.run_drc(cli, baseline, out_dir / "drc_original.json")
     after = kicad.run_drc(cli, candidate, out_dir / "drc_candidate.json", save=True)
@@ -156,6 +156,7 @@ def verify(cli: str, original: Path, candidate: Path, out_dir: Path,
     after_counts, after_zone = _error_counts(out_dir / "drc_candidate.json")
     added = {t: n - before_counts.get(t, 0) for t, n in after_counts.items()
              if n - before_counts.get(t, 0) > 0}
+    ignored = {t: added.pop(t) for t in list(added) if t in ignore}
     rc = reload_check(cli, candidate, board, state)
     # IPC-D-356 has 0.0001 inch resolution, so pads can be off by ~2 um.
     reload_ok = not rc["missing"] and rc["max_pad_error_mm"] < 0.01 and rc["max_rotation_error_deg"] < 1e-3
@@ -167,6 +168,8 @@ def verify(cli: str, original: Path, candidate: Path, out_dir: Path,
         reason = f"candidate as written does not match the optimised placement: {rc}"
     else:
         reason = "no DRC errors added"
+    if ignored:
+        reason += " (not counted: " + ", ".join(f"{t} +{n}" for t, n in ignored.items()) + ")"
     return Verification(
         accepted=not added and reload_ok, reason=reason, drc_before=before, drc_after=after,
         added_errors=added, api_drc=api_drc(candidate), reload_check=rc,

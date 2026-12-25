@@ -95,7 +95,11 @@ class Objective:
             for c in (p.court_local for p in board.parts)
         ]
         side = np.array([p.side == "top" for p in board.parts])
-        self.same_side = (side[:, None] == side[None, :]) & ~np.eye(n, dtype=bool)
+        collide = side[:, None] == side[None, :]
+        if config.get("through_hole_blocks_both_sides", False):
+            through = np.array([p.through_hole for p in board.parts])
+            collide = collide | through[:, None] | through[None, :]
+        self.same_side = collide & ~np.eye(n, dtype=bool)
 
         # Global pad array: part i owns rows slices[i].
         self.slices = []

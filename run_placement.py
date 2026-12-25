@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     log(f"wrote {candidate}: {len(written.moved)} parts moved, {written.removed_items} tracks/vias removed "
         f"on {len(written.cleared_nets)} nets")
 
-    check = verify(cli, args.board, candidate, out_dir, board, result.best)
+    check = verify(cli, args.board, candidate, out_dir, board, result.best, ignore=tuple(config.get("ignore_drc_types", ())))
     log(f"DRC errors {check.drc_before.error_count} -> {check.drc_after.error_count}; "
         f"unconnected {check.drc_before.unconnected_count} -> {check.drc_after.unconnected_count}")
     log(f"reload check: {check.reload_check}")

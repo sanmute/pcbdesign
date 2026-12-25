@@ -43,6 +43,7 @@ class Part:
     pad_pin: list[str]  # pad number for each row of pad_local
     court_local: tuple[float, float, float, float]  # xmin, ymin, xmax, ymax in footprint frame
     court_source: str  # "courtyard" or "pads"
+    through_hole: bool = False  # has pads that reach the other side
 
 
 @dataclass
@@ -213,6 +214,7 @@ class _FpInfo:
     locked: bool
     courtyard: tuple[float, float, float, float] | None
     pad_bbox: tuple[float, float, float, float] | None
+    through_hole: bool = False
 
 
 def _footprint_ref(fp: Node) -> str | None:
@@ -262,6 +264,9 @@ def read_footprints(root: Node) -> dict[str, _FpInfo]:
             x=fnum(at[0]), y=fnum(at[1]), rot=(fnum(at[2]) if len(at) > 2 else 0.0) % 360.0,
             side="bottom" if layer == "B.Cu" else "top", locked=locked,
             courtyard=bbox(court_pts), pad_bbox=bbox(pad_pts),
+            through_hole=any("thru_hole" in [str(a) for a in pad.atoms()]
+                             or "np_thru_hole" in [str(a) for a in pad.atoms()]
+                             for pad in fp.children("pad")),
         )
     return out
 
@@ -286,6 +291,34 @@ def read_keepouts(root: Node) -> list[tuple[float, float, float, float]]:
             continue
         out.append((min(p[0] for p in pts), min(p[1] for p in pts),
                     max(p[0] for p in pts), max(p[1] for p in pts)))
+    return out + copper_text_boxes(root)
+
+
+def copper_text_boxes(root: Node) -> list[tuple[float, float, float, float]]:
+    """Approximate bounding boxes of board-level text on copper, which parts must not cover."""
+    out = []
+    for t in root.children("gr_text"):
+        layer, at, effects = t.child("layer"), t.child("at"), t.child("effects")
+        if layer is None or at is None or not layer.atoms() or not layer.atoms()[0].endswith(".Cu"):
+            continue
+        font = effects.child("font") if effects is not None else None
+        size = font.child("size") if font is not None else None
+        h, w = (float(v) for v in size.atoms()[:2]) if size is not None else (1.0, 1.0)
+        lines = (t.atoms()[0] if t.atoms() else "").split("\\n")
+        length = max(len(line) for line in lines) * w
+        height = len(lines) * h * 1.6
+        values = [float(v) for v in at.atoms()[:3]]
+        x, y, deg = values[0], values[1], values[2] if len(values) > 2 else 0.0
+        justify = effects.child("justify") if effects is not None else None
+        flags = justify.atoms() if justify is not None else []
+        x0 = 0.0 if "left" in flags else -length if "right" in flags else -length / 2
+        if "mirror" in flags:
+            x0 = -x0 - length
+        a = math.radians(deg)
+        corners = [(x + cx * math.cos(a) + cy * math.sin(a), y - cx * math.sin(a) + cy * math.cos(a))
+                   for cx in (x0, x0 + length) for cy in (-height / 2, height / 2)]
+        xs, ys = [c[0] for c in corners], [c[1] for c in corners]
+        out.append((min(xs), min(ys), max(xs), max(ys)))
     return out
 
 
@@ -391,6 +424,9 @@ def _build(path, outline, rectangular, route, fps, pos, pads, config, warnings) 
 
         if info.courtyard is not None:
             court, src = info.courtyard, "courtyard"
+            if info.pad_bbox is not None:  # some courtyards are narrower than the pads
+                c, b = court, info.pad_bbox
+                court = (min(c[0], b[0]), min(c[1], b[1]), max(c[2], b[2]), max(c[3], b[3]))
         elif info.pad_bbox is not None:
             b = info.pad_bbox
             court, src = (b[0] - margin, b[1] - margin, b[2] + margin, b[3] + margin), "pads"
@@ -403,7 +439,7 @@ def _build(path, outline, rectangular, route, fps, pos, pads, config, warnings) 
             ref=ref, footprint=info.footprint, x=x, y=y, rot=rot, side=side,
             fixed=bool(fixed_reason), fixed_reason=fixed_reason,
             pad_local=pad_local, pad_net=[net_index[p.net] for p in prs], pad_pin=[p.pin for p in prs],
-            court_local=court, court_source=src,
+            court_local=court, court_source=src, through_hole=info.through_hole,
         ))
 
     missing_hot = [r for r in config.get("hot_parts", []) if r not in fps]

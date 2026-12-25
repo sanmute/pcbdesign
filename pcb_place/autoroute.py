@@ -10,10 +10,12 @@ import argparse
 import json
 import math
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from . import kicad
@@ -60,12 +62,60 @@ def copy_rules(source: Path, target: Path) -> None:
             shutil.copy(rules, target.with_suffix(suffix))
 
 
+MINIMUMS = {"track_width": "min_track_width", "clearance": "min_clearance",
+            "via_diameter": "min_via_diameter", "via_drill": "min_through_hole_diameter"}
+
+
+def board_rules(board: Path) -> dict:
+    pro = board.with_suffix(".kicad_pro")
+    if not pro.exists():
+        return {}
+    return json.loads(pro.read_text(encoding="utf-8")).get("board", {}).get("design_settings", {}).get("rules", {})
+
+
+def raise_netclasses(board: Path) -> list[str]:
+    """Lift net class sizes up to the board minimums, so the router cannot go below them."""
+    pro = board.with_suffix(".kicad_pro")
+    rules = board_rules(board)
+    if not rules:
+        return []
+    data = json.loads(pro.read_text(encoding="utf-8"))
+    raised = []
+    for cls in data.get("net_settings", {}).get("classes", []):
+        for key, minimum in MINIMUMS.items():
+            if key in cls and cls[key] < rules.get(minimum, 0):
+                raised.append(f"{cls.get('name')}.{key} {cls[key]} -> {rules[minimum]}")
+                cls[key] = rules[minimum]
+        ring = rules.get("min_via_annular_width", 0)
+        if "via_diameter" in cls and "via_drill" in cls and cls["via_diameter"] < cls["via_drill"] + 2 * ring:
+            cls["via_diameter"] = round(cls["via_drill"] + 2 * ring, 4)
+            raised.append(f"{cls.get('name')}.via_diameter for the annular ring")
+    if raised:
+        pro.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return raised
+
+
+def open_layers(board: Path) -> int:
+    """On a two-layer board, let both layers be routed even if one is typed as a power plane."""
+    text = board.read_text(encoding="utf-8")
+    copper = re.findall(r'\(\d+ "[^"]+\.Cu" (?:signal|power|mixed|jumper)', text)
+    if len(copper) != 2:
+        return 0  # on boards with inner layers the planes are meant to stay whole
+    text, n = re.subn(r'(\(\d+ "[^"]+\.Cu") (?:power|jumper)', r"\1 signal", text)
+    if n:
+        board.write_text(text, encoding="utf-8")
+    return n
+
+
 def route(python: str, freerouting: str, board: Path, out: Path, timeout: int) -> Path:
     dsn, ses, routed = out / "board.dsn", out / "board.ses", out / "routed.kicad_pcb"
     for stale in (dsn, ses, routed):
         stale.unlink(missing_ok=True)
     bridge(python, out, {"op": "export_dsn", "board": str(board), "dsn": str(dsn)})
     cmd = [*shlex.split(freerouting), "-de", str(dsn), "-do", str(ses), "--gui.enabled=false"]
+    narrowest = board_rules(board).get("min_track_width", 0)
+    if narrowest:  # Freerouting may neck tracks down at tight pads; stop at the board minimum
+        cmd.append(f"--router.neck_width_um={math.ceil(round(narrowest * 1000, 3))}")
     with open(out / "freerouting.log", "w", encoding="utf-8") as log:
         subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=timeout, check=False)
     if not ses.exists():
@@ -156,13 +206,14 @@ def candidates(items: list[dict]) -> list[list[dict]]:
     return out
 
 
-def repair(python: str, cli: str, routed: Path, out: Path, max_tries: int) -> tuple[list, list]:
+def repair(python: str, cli: str, routed: Path, out: Path, max_tries: int,
+           deadline: float = math.inf) -> tuple[list, list]:
     trial = out / "trial.kicad_pcb"
     result, report = check(cli, routed)
     fixed, given_up = [], []
     while True:
         todo = [p for p in problems(report) if p not in given_up]
-        if not todo:
+        if not todo or time.monotonic() > deadline:
             return fixed, problems(report)
         kind, uuids = todo[0]
         info = bridge(python, out, {"op": "describe", "board": str(routed), "uuids": uuids})
@@ -232,7 +283,7 @@ def preconnect(python: str, cli: str, start: Path, routed: Path, left: list, wor
 
 
 def retry_stuck(python: str, cli: str, freerouting: str, start: Path, routed: Path, left: list,
-                out: Path, timeout: int, max_tries: int) -> list:
+                out: Path, timeout: int, max_tries: int, deadline: float = math.inf) -> list:
     """Route once more with the stuck pads connected first; keep that board only if it is better."""
     work = out / "retry"
     pre, added = preconnect(python, cli, start, routed, left, work, max_tries)
@@ -240,7 +291,7 @@ def retry_stuck(python: str, cli: str, freerouting: str, start: Path, routed: Pa
         return []
     print(f"routing again with {added} pad(s) connected first...")
     second = route(python, freerouting, pre, work, timeout)
-    fixed, _ = repair(python, cli, second, work, max_tries)
+    fixed, _ = repair(python, cli, second, work, max_tries, deadline)
     old, _ = check(cli, routed)
     new, _ = check(cli, second)
     total = lambda r: r.error_count + r.unconnected_count
@@ -262,6 +313,7 @@ def main(argv=None) -> int:
     ap.add_argument("--kicad-cli")
     ap.add_argument("--timeout", type=int, default=900, help="seconds allowed for Freerouting")
     ap.add_argument("--max-tries", type=int, default=60, help="candidates per problem")
+    ap.add_argument("--repair-seconds", type=int, help="stop trying repairs after this long")
     args = ap.parse_args(argv)
 
     board, out = args.board.resolve(), args.out.resolve()
@@ -278,15 +330,20 @@ def main(argv=None) -> int:
         removed = strip_tracks(start)
         if removed:
             print(f"removed {removed} existing tracks and vias from the working copy before routing")
+    for change in raise_netclasses(start):
+        print(f"net class below the board minimum, raised: {change}")
+    if open_layers(start):
+        print("a layer was marked as a power plane; routing on both layers")
     before, _ = check(cli, start)
 
     print("routing...")
     routed = route(python, args.freerouting, start, out, args.timeout)
     print("repairing...")
-    fixed, left = repair(python, cli, routed, out, args.max_tries)
-    if left:
+    deadline = time.monotonic() + args.repair_seconds if args.repair_seconds else math.inf
+    fixed, left = repair(python, cli, routed, out, args.max_tries, deadline)
+    if left and time.monotonic() < deadline:
         fixed += retry_stuck(python, cli, args.freerouting, start, routed, left, out,
-                             args.timeout, args.max_tries)
+                             args.timeout, args.max_tries, deadline)
     after, report = check(cli, routed)
     left = problems(report)
 
@@ -297,6 +354,7 @@ def main(argv=None) -> int:
         "fixes_applied": len(fixed),
         "unconnected": after.unconnected_count,
         "errors_by_type": after.errors_by_type,
+        "errors_before_routing": before.errors_by_type,
         "not_fixed": [kind for kind, _ in left],
         "errors_that_vanished_in_routing": vanished,
     }

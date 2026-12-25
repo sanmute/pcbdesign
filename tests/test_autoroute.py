@@ -79,3 +79,21 @@ def test_strip_tracks_keeps_locked_copper(tmp_path):
     assert autoroute.strip_tracks(board) == 2
     text = board.read_text()
     assert "(segment" not in text and "(arc" not in text and "(via (locked yes))" in text and "footprint" in text
+
+
+def test_netclasses_are_raised_and_two_layer_planes_opened(tmp_path):
+    board = tmp_path / "b.kicad_pcb"
+    board.write_text('(kicad_pcb (layers (0 "F.Cu" power "top") (2 "B.Cu" signal)))')
+    pro = {"board": {"design_settings": {"rules": {"min_track_width": 0.3, "min_via_diameter": 1.5}}},
+           "net_settings": {"classes": [{"name": "Default", "track_width": 0.2, "via_diameter": 0.6}]}}
+    board.with_suffix(".kicad_pro").write_text(json.dumps(pro))
+    assert len(autoroute.raise_netclasses(board)) == 2
+    assert autoroute.board_rules(board)["min_track_width"] == 0.3
+    assert autoroute.open_layers(board) == 1 and '"F.Cu" signal "top"' in board.read_text()
+
+
+def test_inner_layer_planes_are_left_alone(tmp_path):
+    board = tmp_path / "b.kicad_pcb"
+    text = '(kicad_pcb (layers (0 "F.Cu" signal) (4 "In1.Cu" power) (2 "B.Cu" signal)))'
+    board.write_text(text)
+    assert autoroute.open_layers(board) == 0 and board.read_text() == text
